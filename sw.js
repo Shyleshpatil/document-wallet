@@ -1,9 +1,11 @@
 /* My Document Wallet - offline service worker */
-const CACHE = "wallet-v1";
+const CACHE = "wallet-v2";
 const ASSETS = [
   "./",
   "./index.html",
-  "./manifest.webmanifest"
+  "./manifest.webmanifest",
+  "./icon-192.png",
+  "./icon-512.png"
 ];
 
 self.addEventListener("install", (e) => {
