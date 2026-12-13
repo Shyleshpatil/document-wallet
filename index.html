@@ -137,8 +137,8 @@
   .typeopt .dot{width:11px;height:11px;border-radius:50%;flex:none}
   .typeopt.sel{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,var(--surface))}
 
-  .capturerow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
-  .capbtn{display:flex;flex-direction:column;align-items:center;gap:7px;padding:18px 12px;border:1.5px dashed var(--line);
+  .capturerow{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:12px}
+  .capbtn{display:flex;flex-direction:column;align-items:center;gap:7px;padding:15px 6px;border:1.5px dashed var(--line);
     border-radius:14px;background:var(--surface-2);color:var(--text);font-size:13.5px;font-weight:650}
   .capbtn:active{border-color:var(--brand)}
   .capbtn svg{width:26px;height:26px;color:var(--brand)}
@@ -276,8 +276,10 @@
 <!-- file inputs -->
 <input type="file" id="fileCam" accept="image/*" capture="environment" class="hidden">
 <input type="file" id="fileGal" accept="image/*" multiple class="hidden">
+<input type="file" id="filePdf" accept="application/pdf,.pdf" multiple class="hidden">
 <input type="file" id="fileRestore" accept="application/json,.json" class="hidden">
 
+<script src="vendor/pdf.min.js"></script>
 <script>
 "use strict";
 (function(){
@@ -463,8 +465,9 @@
       <div class="sheet-body">
         <div class="field"><label>Pages / photos</label>
           <div class="capturerow">
-            <button class="capbtn" data-cam><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>Take photo</button>
-            <button class="capbtn" data-gal><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="M21 15l-5-5L5 21"/></svg>From gallery</button>
+            <button class="capbtn" data-cam><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>Camera</button>
+            <button class="capbtn" data-gal><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="M21 15l-5-5L5 21"/></svg>Gallery</button>
+            <button class="capbtn" data-pdf><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h1.5a1.5 1.5 0 0 1 0 3H9zm0 0v5"/><path d="M15.5 13H14v5h1.5m-1.5-2.5h1.2"/></svg>PDF</button>
           </div>
           <div class="pages" id="draftPages"></div>
         </div>
@@ -487,6 +490,7 @@
     }));
     ov.querySelector("[data-cam]").addEventListener("click",()=>triggerFile("#fileCam"));
     ov.querySelector("[data-gal]").addEventListener("click",()=>triggerFile("#fileGal"));
+    ov.querySelector("[data-pdf]").addEventListener("click",()=>triggerFile("#filePdf"));
     ov.querySelector("#fSave").addEventListener("click",()=>saveDraft(ov,close));
     const del=ov.querySelector("#fDelete");
     if(del) del.addEventListener("click",()=>deleteDoc(draft.id,close));
@@ -525,6 +529,52 @@
       const {blob,thumb}=await processImage(cropped);
       draft.pages.push({blob,thumb});
       renderDraftPages();
+    }
+  }
+
+  /* ============ PDF import (render each page to an image) ============ */
+  const PDF_MAX_PAGES=40;
+  async function renderPdfToPages(file){
+    if(!window.pdfjsLib){ toast("PDF support still loading — try again"); return []; }
+    let buf; try{ buf=await file.arrayBuffer(); }catch(e){ toast("Couldn't read that file"); return []; }
+    let pdf;
+    try{ pdf=await pdfjsLib.getDocument({data:buf}).promise; }
+    catch(e){ toast(/password/i.test(e&&e.message||"")?"That PDF is password-protected":"Couldn't open that PDF"); return []; }
+    const pages=[]; const total=Math.min(pdf.numPages,PDF_MAX_PAGES); const MAXW=1700;
+    for(let n=1;n<=total;n++){
+      try{
+        toast("Reading PDF… page "+n+" of "+total);
+        const page=await pdf.getPage(n);
+        const base=page.getViewport({scale:1});
+        const scale=Math.min(3, Math.max(1, MAXW/base.width));
+        const vp=page.getViewport({scale});
+        const canvas=document.createElement("canvas");
+        canvas.width=Math.round(vp.width); canvas.height=Math.round(vp.height);
+        const ctx=canvas.getContext("2d");
+        ctx.fillStyle="#ffffff"; ctx.fillRect(0,0,canvas.width,canvas.height);
+        await page.render({canvasContext:ctx, viewport:vp}).promise;
+        const blob=await new Promise(r=>canvas.toBlob(r,"image/jpeg",0.85)) || null;
+        if(!blob) continue;
+        const ts=Math.min(1, 420/Math.max(canvas.width,canvas.height));
+        const tc=document.createElement("canvas"); tc.width=Math.round(canvas.width*ts); tc.height=Math.round(canvas.height*ts);
+        tc.getContext("2d").drawImage(canvas,0,0,tc.width,tc.height);
+        const thumb=tc.toDataURL("image/jpeg",0.7);
+        pages.push({blob,thumb});
+      }catch(e){ /* skip a bad page */ }
+    }
+    try{ pdf.destroy(); }catch(e){}
+    if(pdf.numPages>PDF_MAX_PAGES) toast("Added first "+PDF_MAX_PAGES+" pages");
+    return pages;
+  }
+  async function handlePdfFiles(files){
+    if(!files||!files.length) return;
+    const pdfs=[...files].filter(f=>f.type==="application/pdf"||/\.pdf$/i.test(f.name));
+    for(const f of pdfs){
+      const pages=await renderPdfToPages(f);
+      if(!pages.length) continue;
+      pages.forEach(p=>draft.pages.push(p));
+      renderDraftPages();
+      toast(pages.length+" page"+(pages.length>1?"s":"")+" added");
     }
   }
 
@@ -1083,11 +1133,13 @@
   $("#search").addEventListener("input",e=>renderVault(e.target.value));
   $("#fileCam").addEventListener("change",e=>handleFiles(e.target.files));
   $("#fileGal").addEventListener("change",e=>handleFiles(e.target.files));
+  $("#filePdf").addEventListener("change",e=>handlePdfFiles(e.target.files));
   $("#fileRestore").addEventListener("change",e=>{ const f=e.target.files[0]; if(!f)return; const r=new FileReader(); r.onload=()=>importBackup(r.result); r.readAsText(f); });
 
   /* ============ Boot ============ */
   async function boot(){
     loadSettings(); applyTheme();
+    try{ if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="vendor/pdf.worker.min.js"; }catch(e){}
     try{ if(navigator.storage&&navigator.storage.persist){ navigator.storage.persist(); } }catch(e){}
     try{ await openDB(); docs=await dbAll(); }catch(e){ docs=[]; toast("Storage unavailable"); }
     if(settings.pinEnabled&&settings.pinHash){ await requireUnlock(); }

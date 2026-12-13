@@ -1,11 +1,13 @@
 /* My Document Wallet - offline service worker */
-const CACHE = "wallet-v3";
+const CACHE = "wallet-v4";
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
   "./icon-192.png",
-  "./icon-512.png"
+  "./icon-512.png",
+  "./vendor/pdf.min.js",
+  "./vendor/pdf.worker.min.js"
 ];
 
 self.addEventListener("install", (e) => {
