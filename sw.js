@@ -1,5 +1,5 @@
 /* My Document Wallet - offline service worker */
-const CACHE = "wallet-v2";
+const CACHE = "wallet-v3";
 const ASSETS = [
   "./",
   "./index.html",
@@ -22,10 +22,28 @@ self.addEventListener("activate", (e) => {
   );
 });
 
-// Cache-first so the app opens instantly and works with no signal.
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
+
+  const isHTML =
+    req.mode === "navigate" ||
+    (req.headers.get("accept") || "").includes("text/html");
+
+  if (isHTML) {
+    // Network-first for the page itself, so updates arrive when online;
+    // fall back to the cached copy with no signal.
+    e.respondWith(
+      fetch(req).then((res) => {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put("./index.html", copy));
+        return res;
+      }).catch(() => caches.match(req).then((h) => h || caches.match("./index.html")))
+    );
+    return;
+  }
+
+  // Cache-first for everything else, so it opens instantly and works offline.
   e.respondWith(
     caches.match(req).then((hit) => {
       if (hit) return hit;

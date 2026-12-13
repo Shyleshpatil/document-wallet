@@ -301,6 +301,32 @@
   let toastT;
   function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove("show"),2200); }
 
+  /* ============ Back-button / history handling ============
+     Each open panel (viewer, sheet, cropper, dialog) registers a "layer".
+     The Android/hardware back button and the swipe-back gesture then close
+     the top panel and return to the previous view, and only exit the app
+     when no panel is open. */
+  const _layers = [];
+  let _suppressPop = 0;
+  function pushLayer(teardown, reuse){
+    let done = false;
+    function close(fromPop){
+      if(done) return; done = true;
+      const i = _layers.indexOf(close); if(i>=0) _layers.splice(i,1);
+      try{ teardown(); }catch(e){}
+      if(!fromPop){ _suppressPop++; try{ history.back(); }catch(e){ _suppressPop--; } }
+    }
+    _layers.push(close);
+    if(!reuse){ try{ history.pushState({layer:_layers.length},""); }catch(e){} }
+    return close;
+  }
+  window.addEventListener("popstate", function(){
+    if(_suppressPop>0){ _suppressPop--; return; }
+    const top = _layers[_layers.length-1];
+    if(top){ top(true); }   // closed by Back; don't touch history again
+    // if no layer is open, let the browser go back (exits at the start screen)
+  });
+
   /* ============ IndexedDB ============ */
   const DB_NAME="docWalletDB", STORE="documents";
   let db;
@@ -417,15 +443,15 @@
   /* ============ Add / Edit sheet ============ */
   let draft=null; // {id?,type,title,notes,expiry,pages:[{blob,thumb,url}]}
 
-  function openEditor(existing){
+  function openEditor(existing, reuse){
     draft = existing
       ? {id:existing.id,type:existing.type,title:existing.title||"",notes:existing.notes||"",expiry:existing.expiry||"",
          pages:(existing.pages||[]).map(p=>({blob:p.blob,thumb:p.thumb}))}
       : {type:"driving",title:"",notes:"",expiry:"",pages:[]};
-    renderEditor();
+    renderEditor(reuse);
   }
 
-  function renderEditor(){
+  function renderEditor(reuse){
     const isEdit=!!draft.id;
     const ov=el("div","overlay");
     const typeOpts=TYPES.map(t=>`<button class="typeopt ${t.id===draft.type?'sel':''}" data-t="${t.id}"><span class="dot" style="background:${t.color}"></span>${esc(t.name)}</button>`).join("");
@@ -452,7 +478,7 @@
       </div></div>`;
     document.body.appendChild(ov);
 
-    const close=()=>{ draft.pages.forEach(p=>{if(p.url){try{URL.revokeObjectURL(p.url)}catch(e){}}}); ov.remove(); };
+    const close=pushLayer(()=>{ draft.pages.forEach(p=>{if(p.url){try{URL.revokeObjectURL(p.url)}catch(e){}}}); ov.remove(); }, reuse);
     ov.addEventListener("click",e=>{ if(e.target===ov) close(); });
     ov.querySelector("[data-close]").addEventListener("click",close);
     ov.querySelectorAll(".typeopt").forEach(b=>b.addEventListener("click",()=>{
@@ -531,6 +557,10 @@
           <button class="rotate" data-rotate title="Rotate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6"/><path d="M21 8a9 9 0 1 0-2.1 5.5"/></svg></button>
         </div>`;
       document.body.appendChild(ov);
+
+      let _settled=false, _result=null;
+      function finishCrop(r){ if(_settled)return; _settled=true; cleanup(); resolve(r); }
+      const closeCrop=pushLayer(()=>finishCrop(_result));
 
       const stage=ov.querySelector(".crop-stage");
       const imgEl2=ov.querySelector(".crop-img");
@@ -617,7 +647,7 @@
 
       ov.querySelectorAll(".chip").forEach(c=>c.addEventListener("click",()=>setMode(c.dataset.m,c)));
       ov.querySelector("[data-rotate]").addEventListener("click",rotate);
-      ov.querySelector("[data-cancel]").addEventListener("click",()=>{ cleanup(); resolve(null); });
+      ov.querySelector("[data-cancel]").addEventListener("click",()=>{ _result=null; closeCrop(); });
       ov.querySelector("[data-done]").addEventListener("click",done);
 
       function loadImg(url){
@@ -644,14 +674,14 @@
         const c=document.createElement("canvas"); c.width=cw; c.height=ch;
         c.getContext("2d").drawImage(natImg, sx,sy,sw,sh, 0,0,cw,ch);
         const blob=await new Promise(r=>c.toBlob(r,"image/jpeg",0.92));
-        cleanup(); resolve(blob||fileOrBlob);
+        _result=blob||fileOrBlob; closeCrop();
       }
       function cleanup(){ try{URL.revokeObjectURL(curUrl);}catch(e){} ov.remove(); }
 
       // boot cropper
       (async()=>{
         natImg=await loadImg(curUrl);
-        if(!natImg){ cleanup(); resolve(fileOrBlob); return; }
+        if(!natImg){ _result=fileOrBlob; closeCrop(); return; }
         natW=natImg.naturalWidth; natH=natImg.naturalHeight;
         imgEl2.src=curUrl;
         requestAnimationFrame(()=>{ layout(); defaultCrop(); });
@@ -693,9 +723,10 @@
       <button class="btn secondary" data-no style="margin-top:10px">Cancel</button>
     </div></div>`;
     document.body.appendChild(ov);
-    ov.addEventListener("click",e=>{if(e.target===ov)ov.remove()});
-    ov.querySelector("[data-no]").addEventListener("click",()=>ov.remove());
-    ov.querySelector("[data-ok]").addEventListener("click",()=>{ov.remove();onOk();});
+    const close=pushLayer(()=>ov.remove());
+    ov.addEventListener("click",e=>{if(e.target===ov)close()});
+    ov.querySelector("[data-no]").addEventListener("click",close);
+    ov.querySelector("[data-ok]").addEventListener("click",()=>{close();onOk();});
   }
 
   /* ============ Viewer with pinch-zoom ============ */
@@ -720,10 +751,11 @@
         <button data-next><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg></button>
       </div>`;
     document.body.appendChild(viewer);
+    viewerClose=pushLayer(_viewerTeardown);
     stageEl=viewer.querySelector(".stage");
     imgEl=viewer.querySelector("img");
-    viewer.querySelector("[data-close]").addEventListener("click",closeViewer);
-    viewer.querySelector("[data-edit]").addEventListener("click",()=>{ const d=viewerDoc; closeViewer(); openEditor(d); });
+    viewer.querySelector("[data-close]").addEventListener("click",()=>closeViewer());
+    viewer.querySelector("[data-edit]").addEventListener("click",()=>{ const d=viewerDoc; if(viewerClose){viewerClose(true);viewerClose=null;} openEditor(d, true); });
     viewer.querySelector("[data-prev]").addEventListener("click",()=>gotoPage(pageIdx-1));
     viewer.querySelector("[data-next]").addEventListener("click",()=>gotoPage(pageIdx+1));
     setupViewerGestures();
@@ -843,12 +875,14 @@
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 
-  function closeViewer(){ if(!viewer)return; window.removeEventListener("keydown",viewerKey); viewer.remove(); viewer=null; viewerDoc=null; revokeURLs(); }
+  let viewerClose=null;
+  function _viewerTeardown(){ if(!viewer)return; window.removeEventListener("keydown",viewerKey); viewer.remove(); viewer=null; viewerDoc=null; revokeURLs(); }
+  function closeViewer(){ if(viewerClose){ const c=viewerClose; viewerClose=null; c(); } else { _viewerTeardown(); } }
 
   /* ============ Settings sheet ============ */
   function openSettings(){
     const ov=el("div","overlay");
-    const persisted = navigator.storage&&navigator.storage.persisted;
+    const persisted = (navigator.storage&&navigator.storage.persisted) ? navigator.storage.persisted() : null;
     ov.innerHTML=`<div class="sheet">
       <div class="sheet-head">
         <button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
@@ -873,12 +907,13 @@
         <p class="hint" style="margin-top:14px;opacity:.8">My Document Wallet · ${docs.length} document${docs.length===1?'':'s'}</p>
       </div></div>`;
     document.body.appendChild(ov);
-    ov.addEventListener("click",e=>{if(e.target===ov)ov.remove()});
-    ov.querySelector("[data-close]").addEventListener("click",()=>ov.remove());
+    const close=pushLayer(()=>ov.remove());
+    ov.addEventListener("click",e=>{if(e.target===ov)close()});
+    ov.querySelector("[data-close]").addEventListener("click",close);
     ov.querySelector("#swPin").addEventListener("click",()=>togglePin(ov));
     ov.querySelector("#rowBackup").addEventListener("click",()=>doBackup());
-    ov.querySelector("#rowRestore").addEventListener("click",()=>{ ov.remove(); chooseRestore(); });
-    if(persisted){ persisted.then(p=>{ const i=ov.querySelector("#storeInfo"); if(i&&p) i.textContent="Storage is marked persistent on this device — the browser will try not to clear your documents. Still keep a backup."; }); }
+    ov.querySelector("#rowRestore").addEventListener("click",()=>{ close(true); chooseRestore(true); });
+    if(persisted&&persisted.then){ persisted.then(p=>{ const i=ov.querySelector("#storeInfo"); if(i&&p) i.textContent="Storage is marked persistent on this device — the browser will try not to clear your documents. Still keep a backup."; }).catch(()=>{}); }
   }
 
   function togglePin(ov){
@@ -928,16 +963,17 @@
         <textarea id="bkText" readonly style="width:100%;min-height:120px;font-size:11px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);color:var(--text)"></textarea>
       </div></div>`;
     document.body.appendChild(ov);
+    const close=pushLayer(()=>ov.remove());
     ov.querySelector("#bkText").value=text;
-    ov.addEventListener("click",e=>{if(e.target===ov)ov.remove()});
-    ov.querySelector("[data-close]").addEventListener("click",()=>ov.remove());
+    ov.addEventListener("click",e=>{if(e.target===ov)close()});
+    ov.querySelector("[data-close]").addEventListener("click",close);
     ov.querySelector("#copyBk").addEventListener("click",async(e)=>{
       try{ await navigator.clipboard.writeText(text); toast("Backup copied"); }
       catch(err){ const ta=ov.querySelector("#bkText"); ta.focus(); ta.select(); toast("Select all & copy manually"); }
     });
   }
 
-  function chooseRestore(){
+  function chooseRestore(reuse){
     const ov=el("div","overlay");
     ov.innerHTML=`<div class="sheet"><div class="sheet-head">
       <button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
@@ -948,13 +984,14 @@
         <p class="hint">Restoring adds the documents to this phone. Your existing documents are kept.</p>
       </div></div>`;
     document.body.appendChild(ov);
-    ov.addEventListener("click",e=>{if(e.target===ov)ov.remove()});
-    ov.querySelector("[data-close]").addEventListener("click",()=>ov.remove());
-    ov.querySelector("#rsFile").addEventListener("click",()=>{ ov.remove(); triggerFile("#fileRestore"); });
-    ov.querySelector("#rsPaste").addEventListener("click",()=>{ ov.remove(); openRestorePaste(); });
+    const close=pushLayer(()=>ov.remove(), reuse);
+    ov.addEventListener("click",e=>{if(e.target===ov)close()});
+    ov.querySelector("[data-close]").addEventListener("click",close);
+    ov.querySelector("#rsFile").addEventListener("click",()=>{ close(); triggerFile("#fileRestore"); });
+    ov.querySelector("#rsPaste").addEventListener("click",()=>{ close(true); openRestorePaste(true); });
   }
 
-  function openRestorePaste(){
+  function openRestorePaste(reuse){
     const ov=el("div","overlay");
     ov.innerHTML=`<div class="sheet"><div class="sheet-head">
       <button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
@@ -965,9 +1002,10 @@
         <button class="btn" id="rsGo">Restore</button>
       </div></div>`;
     document.body.appendChild(ov);
-    ov.addEventListener("click",e=>{if(e.target===ov)ov.remove()});
-    ov.querySelector("[data-close]").addEventListener("click",()=>ov.remove());
-    ov.querySelector("#rsGo").addEventListener("click",()=>{ const t=ov.querySelector("#rsText").value.trim(); if(!t){toast("Paste a backup first");return;} ov.remove(); importBackup(t); });
+    const close=pushLayer(()=>ov.remove(), reuse);
+    ov.addEventListener("click",e=>{if(e.target===ov)close()});
+    ov.querySelector("[data-close]").addEventListener("click",close);
+    ov.querySelector("#rsGo").addEventListener("click",()=>{ const t=ov.querySelector("#rsText").value.trim(); if(!t){toast("Paste a backup first");return;} close(); importBackup(t); });
   }
 
   async function importBackup(text){
@@ -989,7 +1027,7 @@
   }
 
   /* ============ PIN pad ============ */
-  function showPinPad(title,sub,onComplete){
+  function showPinPad(title,sub,onComplete,dismissable){
     const lock=el("div"); lock.id="lock";
     lock.innerHTML=`
       <div class="lk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
@@ -1002,18 +1040,19 @@
         <button class="fn" data-k="del"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><path d="M18 9l-6 6M12 9l6 6"/></svg></button>
       </div>`;
     document.body.appendChild(lock);
+    const close = (dismissable!==false) ? pushLayer(()=>lock.remove()) : (()=>lock.remove());
     let entry=""; const dots=lock.querySelectorAll(".pindots .pd"); const dotsWrap=lock.querySelector(".pindots");
     const paint=()=>dots.forEach((d,i)=>d.classList.toggle("fill",i<entry.length));
     lock.querySelectorAll(".keypad button").forEach(b=>b.addEventListener("click",async()=>{
       const k=b.dataset.k;
-      if(k==="cancel"){ lock.remove(); return; }
+      if(k==="cancel"){ close(); return; }
       if(k==="del"){ entry=entry.slice(0,-1); paint(); return; }
       if(entry.length>=4)return;
       entry+=k; paint();
       if(entry.length===4){
         setTimeout(async()=>{
           const ok=await onComplete(entry);
-          if(ok!==false){ lock.remove(); }
+          if(ok!==false){ close(); }
           else { dotsWrap.classList.add("err"); setTimeout(()=>{entry="";paint();dotsWrap.classList.remove("err");},450); }
         },120);
       }
@@ -1027,7 +1066,7 @@
         const h=await hashPin(pin);
         if(h===settings.pinHash){ resolve(); return true; }
         return false;
-      });
+      }, false);
       // remove cancel button for the unlock gate
       const c=lock.querySelector('[data-k="cancel"]'); if(c) c.style.visibility="hidden";
     });
@@ -1060,6 +1099,10 @@
 <script>
   /* Register the offline service worker (ignored when unsupported, e.g. inside a preview frame). */
   if ("serviceWorker" in navigator) {
+    var __reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", function () {
+      if (__reloaded) return; __reloaded = true; window.location.reload();
+    });
     window.addEventListener("load", function () {
       navigator.serviceWorker.register("sw.js").catch(function () {});
     });
