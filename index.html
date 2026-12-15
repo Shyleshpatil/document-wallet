@@ -99,6 +99,16 @@
     position:absolute;left:8px;top:8px;z-index:1;background:var(--danger,#d23b3b);color:#fff;font-size:11px;
     padding:3px 8px;border-radius:999px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;
   }
+  /* New-document add animation (pop in centre, then settle into the grid) */
+  .add-fly{position:fixed;z-index:120;pointer-events:none;border-radius:var(--radius);overflow:hidden;
+    box-shadow:0 26px 60px rgba(0,0,0,.42);will-change:transform;transform-origin:center center}
+  .add-fly .card{box-shadow:none;width:100%}
+  .add-dim{position:fixed;inset:0;z-index:119;pointer-events:none;background:rgba(0,0,0,.30);
+    backdrop-filter:blur(1px);-webkit-backdrop-filter:blur(1px)}
+  .add-check{position:absolute;z-index:121;pointer-events:none;width:72px;height:72px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;background:var(--brand,#1f5fd4);color:#fff;
+    box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  .add-check svg{width:40px;height:40px}
   .card .pagecount{
     position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;
     padding:3px 7px;border-radius:999px;font-weight:600;backdrop-filter:blur(4px);
@@ -539,6 +549,7 @@
       const t=typeById(d.type);
       const exp=expiryInfo(d.expiry);
       const card=el("button","card");
+      card.dataset.id=d.id;
       const thumb = d.pages&&d.pages[0]&&d.pages[0].thumb
         ? `<img src="${d.pages[0].thumb}" alt="">`
         : `<div class="ph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 11l3 3 5-6"/></svg></div>`;
@@ -553,6 +564,59 @@
       grid.appendChild(card);
     });
     main.appendChild(grid);
+  }
+
+  /* Pop a freshly-added document in the centre, then let it settle into its grid tile. */
+  function animateAdd(id){
+    try{
+      const card = main.querySelector('.card[data-id="'+(window.CSS&&CSS.escape?CSS.escape(id):id)+'"]');
+      if(!card){ return; }
+      try{ card.scrollIntoView({block:"nearest"}); }catch(e){}
+      const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if(reduce){ card.animate([{opacity:0,transform:"scale(.96)"},{opacity:1,transform:"scale(1)"}],{duration:220,easing:"ease-out"}); return; }
+
+      const rect = card.getBoundingClientRect();
+      const cx=rect.left+rect.width/2, cy=rect.top+rect.height/2;
+      const targetX=innerWidth/2, targetY=innerHeight*0.42;
+      const P=Math.min(2.4, Math.max(1.35, (innerWidth*0.62)/rect.width));
+      const tx=targetX-cx, ty=targetY-cy;
+      const popMid=`translate(${tx}px,${ty}px) scale(${P})`;
+
+      const dim=document.createElement("div"); dim.className="add-dim"; dim.style.opacity="0";
+      const fly=document.createElement("div"); fly.className="add-fly";
+      fly.style.left=rect.left+"px"; fly.style.top=rect.top+"px"; fly.style.width=rect.width+"px";
+      const clone=card.cloneNode(true); clone.style.visibility="visible";
+      fly.appendChild(clone);
+      document.body.appendChild(dim); document.body.appendChild(fly);
+      card.style.visibility="hidden";
+
+      dim.animate([{opacity:0},{opacity:1}],{duration:200,fill:"forwards"});
+      const pop=fly.animate([
+        {transform:`translate(${tx}px,${ty}px) scale(${(P*0.5).toFixed(3)})`, opacity:0.15, offset:0},
+        {transform:`translate(${tx}px,${ty}px) scale(${(P*1.07).toFixed(3)})`, opacity:1, offset:0.62},
+        {transform:popMid, opacity:1, offset:1}
+      ],{duration:470, easing:"cubic-bezier(.2,.9,.3,1.25)", fill:"forwards"});
+
+      // A quick tick badge over the popped tile for a moment of delight.
+      const check=document.createElement("div"); check.className="add-check";
+      check.style.left=(targetX-36)+"px"; check.style.top=(targetY-36)+"px";
+      check.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>';
+
+      pop.onfinish=()=>{
+        document.body.appendChild(check);
+        check.animate([{transform:"scale(0)",opacity:0},{transform:"scale(1.15)",opacity:1},{transform:"scale(1)",opacity:1}],{duration:260,easing:"cubic-bezier(.2,.9,.3,1.3)",fill:"forwards"});
+        setTimeout(()=>{
+          check.animate([{opacity:1,transform:"scale(1)"},{opacity:0,transform:"scale(.6)"}],{duration:220,fill:"forwards"});
+          const flyA=fly.animate([{transform:popMid},{transform:"translate(0px,0px) scale(1)"}],{duration:580,easing:"cubic-bezier(.3,.85,.25,1)",fill:"forwards"});
+          dim.animate([{opacity:1},{opacity:0}],{duration:540,fill:"forwards"});
+          flyA.onfinish=()=>{
+            card.style.visibility="";
+            card.animate([{transform:"scale(1.05)"},{transform:"scale(1)"}],{duration:280,easing:"cubic-bezier(.2,.9,.25,1.1)"});
+            fly.remove(); dim.remove(); check.remove();
+          };
+        }, 320);
+      };
+    }catch(e){ /* animation is non-essential; never block saving */ }
   }
 
   /* ============ Add / Edit sheet ============ */
@@ -864,9 +928,12 @@
       pages:draft.pages.map(p=>({blob:p.blob,thumb:p.thumb})),
       createdAt:draft.id?(docs.find(d=>d.id===draft.id)?.createdAt||now):now, updatedAt:now
     };
+    const isNew=!draft.id;
     try{ await dbPut(doc); }catch(e){ toast("Could not save (storage full?)"); return; }
     const idx=docs.findIndex(d=>d.id===doc.id); if(idx>=0)docs[idx]=doc; else docs.push(doc);
-    close(); renderVault($("#search").value); toast("Saved");
+    close(); renderVault($("#search").value);
+    if(isNew){ requestAnimationFrame(()=>requestAnimationFrame(()=>animateAdd(doc.id))); }
+    else { toast("Saved"); }
   }
 
   function deleteDoc(id,close){
