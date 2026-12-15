@@ -54,6 +54,23 @@
   .icon-btn:active{transform:scale(.94)}
   .icon-btn svg{width:21px;height:21px}
 
+  /* ---------- Expiry banner ---------- */
+  #expBannerWrap:empty{display:none}
+  .expbanner{margin:12px 16px 0;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--surface);box-shadow:var(--shadow)}
+  .expbanner .eb-head{display:flex;align-items:center;gap:9px;padding:12px 14px;font-weight:700;font-size:14px}
+  .expbanner .eb-head svg{width:18px;height:18px;flex:none}
+  .expbanner.warn{border-color:color-mix(in srgb,var(--warn,#e08a00) 50%,var(--line))}
+  .expbanner.warn .eb-head{color:var(--warn,#e08a00)}
+  .expbanner.gone{border-color:color-mix(in srgb,var(--danger,#d23b3b) 50%,var(--line))}
+  .expbanner.gone .eb-head{color:var(--danger,#d23b3b)}
+  .expbanner .eb-row{display:flex;align-items:center;gap:11px;padding:11px 14px;border-top:1px solid var(--line);cursor:pointer}
+  .expbanner .eb-row:active{background:var(--surface-2)}
+  .expbanner .eb-dot{width:9px;height:9px;border-radius:50%;flex:none}
+  .expbanner .eb-t{flex:1;min-width:0}
+  .expbanner .eb-t .n{font-size:14px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .expbanner .eb-t .s{font-size:12px;color:var(--muted);margin-top:1px}
+  .expbanner .eb-row>svg{width:16px;height:16px;color:var(--muted);flex:none}
+
   /* ---------- Search ---------- */
   .searchwrap{padding:12px 16px 4px}
   .search{
@@ -256,6 +273,8 @@
     <button class="icon-btn" id="btnSettings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div>
 
+  <div id="expBannerWrap"></div>
+
   <div class="searchwrap" id="searchWrap">
     <div class="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
@@ -347,7 +366,7 @@
 
   /* ============ Settings (localStorage) ============ */
   const LS="docWalletSettings";
-  let settings={theme:"light",pinEnabled:false,pinHash:null};
+  let settings={theme:"light",pinEnabled:false,pinHash:null,notify:false};
   function loadSettings(){ try{ const s=JSON.parse(localStorage.getItem(LS)); if(s)settings=Object.assign(settings,s); }catch(e){} }
   function saveSettings(){ try{ localStorage.setItem(LS,JSON.stringify(settings)); }catch(e){} }
   async function hashPin(pin){
@@ -400,11 +419,97 @@
   }
   function fmtDate(d){ return d.toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}); }
 
+  const EXPIRY_NOTIFY_DAYS=90; // ~3 months
+  function expiringDocs(){
+    return docs.map(d=>({d, info:expiryInfo(d.expiry)}))
+      .filter(x=>x.info && x.info.days<=EXPIRY_NOTIFY_DAYS)
+      .sort((a,b)=>a.info.days-b.info.days);
+  }
+  function expiryPhrase(days){
+    if(days<0) return "has expired";
+    if(days===0) return "expires today";
+    if(days===1) return "expires tomorrow";
+    if(days<=31) return "expires in "+days+" days";
+    const m=Math.round(days/30);
+    return "expires in about "+m+" month"+(m===1?"":"s");
+  }
+
+  /* ============ Expiry banner ============ */
+  function renderExpiryBanner(){
+    const wrap=$("#expBannerWrap"); if(!wrap) return;
+    const items=expiringDocs();
+    if(!items.length){ wrap.innerHTML=""; return; }
+    const anyGone=items.some(x=>x.info.days<0);
+    const cls=anyGone?"gone":"warn";
+    const warnIcon=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.3 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.3a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`;
+    const chev=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>`;
+    const head=items.length===1 ? "1 document needs attention" : items.length+" documents need attention";
+    const rows=items.map(x=>{
+      const t=typeById(x.d.type);
+      const dotColor=x.info.days<0?"var(--danger,#d23b3b)":"var(--warn,#e08a00)";
+      return `<div class="eb-row" data-id="${x.d.id}"><span class="eb-dot" style="background:${dotColor}"></span>
+        <div class="eb-t"><div class="n">${esc(x.d.title||t.name)}</div><div class="s">${esc(cap(expiryPhrase(x.info.days)))} — plan your renewal</div></div>
+        ${chev}</div>`;
+    }).join("");
+    wrap.innerHTML=`<div class="expbanner ${cls}"><div class="eb-head">${warnIcon}${head}</div>${rows}</div>`;
+    wrap.querySelectorAll(".eb-row").forEach(r=>r.addEventListener("click",()=>openViewer(r.dataset.id)));
+  }
+  function cap(s){ return s ? s.charAt(0).toUpperCase()+s.slice(1) : s; }
+
+  /* ============ Expiry notifications ============ */
+  function notifSupported(){ return ("Notification" in window); }
+  function canNotify(){ return notifSupported() && Notification.permission==="granted" && settings.notify; }
+
+  async function enableNotifications(){
+    if(!notifSupported()){ toast("Notifications aren't supported on this device"); return false; }
+    let perm=Notification.permission;
+    if(perm!=="granted"){ try{ perm=await Notification.requestPermission(); }catch(e){} }
+    if(perm!=="granted"){ toast("Notification permission was declined"); return false; }
+    settings.notify=true; saveSettings();
+    registerPeriodicExpiryCheck();
+    checkAndNotify(true);
+    return true;
+  }
+  async function disableNotifications(){
+    settings.notify=false; saveSettings();
+    try{ const reg=await navigator.serviceWorker.ready; if(reg.periodicSync){ await reg.periodicSync.unregister("expiry-check"); } }catch(e){}
+  }
+  async function registerPeriodicExpiryCheck(){
+    try{
+      const reg=await navigator.serviceWorker.ready;
+      if(reg && reg.periodicSync){
+        let state="granted";
+        try{ const s=await navigator.permissions.query({name:"periodic-background-sync"}); state=s.state; }catch(e){}
+        if(state==="granted"){ await reg.periodicSync.register("expiry-check",{minInterval:24*60*60*1000}); }
+      }
+    }catch(e){}
+  }
+  async function checkAndNotify(force){
+    if(!canNotify()) return;
+    const items=expiringDocs(); if(!items.length) return;
+    let reg=null; try{ reg=await navigator.serviceWorker.ready; }catch(e){}
+    const today=new Date().toDateString();
+    for(const x of items){
+      const key="notif_"+x.d.id+"_"+today;
+      if(!force){ try{ if(localStorage.getItem(key)) continue; }catch(e){} }
+      try{ localStorage.setItem(key,"1"); }catch(e){}
+      const t=typeById(x.d.type);
+      const title=x.d.title||t.name;
+      const body=cap(expiryPhrase(x.info.days))+" — start planning your renewal.";
+      const opts={ body, tag:"exp-"+x.d.id, renotify:true, icon:"icon-192.png", badge:"icon-192.png", data:{id:x.d.id} };
+      try{
+        if(reg && reg.showNotification){ await reg.showNotification(title, opts); }
+        else { new Notification(title, opts); }
+      }catch(e){}
+    }
+  }
+
   /* ============ Render vault ============ */
   const main=$("#main");
   function revokeURLs(){ objectURLs.forEach(u=>{try{URL.revokeObjectURL(u)}catch(e){}}); objectURLs=[]; }
 
   function renderVault(filter){
+    renderExpiryBanner();
     const q=(filter||"").trim().toLowerCase();
     const list=docs.slice().sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))
       .filter(d=>{ if(!q)return true; const t=typeById(d.type).name.toLowerCase();
@@ -944,6 +1049,11 @@
           <div class="switch ${settings.pinEnabled?'on':''}" id="swPin"></div>
         </div>
         <div class="divider"></div>
+        <div class="listrow">
+          <div class="ltext"><div class="t">Expiry reminders</div><div class="s">Notify me when a document is within 3 months of expiring</div></div>
+          <div class="switch ${settings.notify?'on':''}" id="swNotify"></div>
+        </div>
+        <div class="divider"></div>
         <div class="listrow" id="rowBackup" style="cursor:pointer">
           <div class="ltext"><div class="t">Back up documents</div><div class="s">Copy all documents as a safety backup</div></div>
           <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg>
@@ -961,6 +1071,7 @@
     ov.addEventListener("click",e=>{if(e.target===ov)close()});
     ov.querySelector("[data-close]").addEventListener("click",close);
     ov.querySelector("#swPin").addEventListener("click",()=>togglePin(ov));
+    ov.querySelector("#swNotify").addEventListener("click",()=>toggleNotify(ov));
     ov.querySelector("#rowBackup").addEventListener("click",()=>doBackup());
     ov.querySelector("#rowRestore").addEventListener("click",()=>{ close(true); chooseRestore(true); });
     if(persisted&&persisted.then){ persisted.then(p=>{ const i=ov.querySelector("#storeInfo"); if(i&&p) i.textContent="Storage is marked persistent on this device — the browser will try not to clear your documents. Still keep a backup."; }).catch(()=>{}); }
@@ -972,6 +1083,15 @@
       ov.querySelector("#swPin").classList.remove("on"); toast("PIN lock off");
     } else {
       setPinFlow(ov);
+    }
+  }
+  async function toggleNotify(ov){
+    const sw=ov.querySelector("#swNotify");
+    if(settings.notify){
+      await disableNotifications(); sw.classList.remove("on"); toast("Expiry reminders off");
+    } else {
+      const ok=await enableNotifications();
+      if(ok){ sw.classList.add("on"); toast(expiringDocs().length?"Reminders on — check your notifications":"Reminders on"); }
     }
   }
   function setPinFlow(settingsOv){
@@ -1144,6 +1264,7 @@
     try{ await openDB(); docs=await dbAll(); }catch(e){ docs=[]; toast("Storage unavailable"); }
     if(settings.pinEnabled&&settings.pinHash){ await requireUnlock(); }
     renderVault("");
+    if(settings.notify && canNotify()){ registerPeriodicExpiryCheck(); checkAndNotify(false); }
   }
   boot();
 })();

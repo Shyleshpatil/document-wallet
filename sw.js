@@ -1,5 +1,5 @@
 /* My Document Wallet - offline service worker */
-const CACHE = "wallet-v4";
+const CACHE = "wallet-v5";
 const ASSETS = [
   "./",
   "./index.html",
@@ -58,4 +58,74 @@ self.addEventListener("fetch", (e) => {
       }).catch(() => caches.match("./index.html"));
     })
   );
+});
+
+/* ============ Expiry reminders (best-effort background check) ============ */
+const EXPIRY_NOTIFY_DAYS = 90; // ~3 months
+
+function swOpenDB() {
+  return new Promise((res, rej) => {
+    let r;
+    try { r = indexedDB.open("docWalletDB", 1); } catch (e) { rej(e); return; }
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+    r.onupgradeneeded = () => {}; // never create the store here; the app owns the schema
+  });
+}
+function swAllDocs(db) {
+  return new Promise((res) => {
+    try {
+      if (!db.objectStoreNames.contains("documents")) { res([]); return; }
+      const r = db.transaction("documents", "readonly").objectStore("documents").getAll();
+      r.onsuccess = () => res(r.result || []);
+      r.onerror = () => res([]);
+    } catch (e) { res([]); }
+  });
+}
+function swPhrase(days) {
+  if (days < 0) return "has expired";
+  if (days === 0) return "expires today";
+  if (days === 1) return "expires tomorrow";
+  if (days <= 31) return "expires in " + days + " days";
+  const m = Math.round(days / 30);
+  return "expires in about " + m + " month" + (m === 1 ? "" : "s");
+}
+async function checkExpiryAndNotify() {
+  let db;
+  try { db = await swOpenDB(); } catch (e) { return; }
+  const docs = await swAllDocs(db);
+  const now = new Date(); now.setHours(0, 0, 0, 0);
+  for (const d of docs) {
+    if (!d || !d.expiry) continue;
+    const dt = new Date(d.expiry + "T00:00:00");
+    if (isNaN(dt)) continue;
+    const days = Math.round((dt - now) / 86400000);
+    if (days > EXPIRY_NOTIFY_DAYS) continue;
+    const title = d.title || "Document";
+    const phrase = swPhrase(days);
+    const body = phrase.charAt(0).toUpperCase() + phrase.slice(1) + " — start planning your renewal.";
+    try {
+      await self.registration.showNotification(title, {
+        body: body,
+        tag: "exp-" + d.id,
+        renotify: false,
+        icon: "icon-192.png",
+        badge: "icon-192.png",
+        data: { id: d.id }
+      });
+    } catch (e) {}
+  }
+}
+
+self.addEventListener("periodicsync", (e) => {
+  if (e.tag === "expiry-check") { e.waitUntil(checkExpiryAndNotify()); }
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const c of all) { if ("focus" in c) return c.focus(); }
+    if (self.clients.openWindow) return self.clients.openWindow("./");
+  })());
 });
