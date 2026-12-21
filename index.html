@@ -276,6 +276,13 @@
     box-shadow:var(--shadow);opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;max-width:90%}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
   .hint{font-size:12.5px;color:var(--muted);line-height:1.5;margin-top:8px}
+  .segrow{display:flex;gap:10px;margin:4px 0 18px}
+  .seg{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 8px;border-radius:14px;
+    border:1.5px solid var(--line);background:var(--surface-2);color:var(--text);font-weight:650;font-size:15px}
+  .seg small{font-weight:500;font-size:11.5px;color:var(--muted)}
+  .seg.on{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,var(--surface));color:var(--brand)}
+  .seg.on small{color:var(--brand)}
+  .seg:active{transform:scale(.97)}
   .divider{height:1px;background:var(--line);margin:18px 0}
 
   /* ---------- Cards section ---------- */
@@ -1451,6 +1458,7 @@
       <div class="vtop">
         <button class="vbtn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></button>
         <div class="vt"><div class="vname"></div><div class="vsub"></div></div>
+        <button class="vbtn" data-share aria-label="Share or export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg></button>
         <button class="vbtn" data-edit><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/></svg></button>
       </div>
       <div class="stage"><img alt="document" draggable="false"><div class="ziphint">Pinch or double-tap to zoom</div></div>
@@ -1464,6 +1472,7 @@
     stageEl=viewer.querySelector(".stage");
     imgEl=viewer.querySelector("img");
     viewer.querySelector("[data-close]").addEventListener("click",()=>closeViewer());
+    viewer.querySelector("[data-share]").addEventListener("click",()=>openShareSheet(viewerDoc, pageIdx));
     viewer.querySelector("[data-edit]").addEventListener("click",()=>{ const d=viewerDoc; if(viewerClose){viewerClose(true);viewerClose=null;} openEditor(d, true); });
     viewer.querySelector("[data-prev]").addEventListener("click",()=>gotoPage(pageIdx-1));
     viewer.querySelector("[data-next]").addEventListener("click",()=>gotoPage(pageIdx+1));
@@ -1492,6 +1501,119 @@
     const hint=viewer.querySelector(".ziphint"); hint.style.opacity="1"; setTimeout(()=>{if(hint)hint.style.opacity="0";},1800);
   }
   function gotoPage(i){ if(i<0||i>=viewerDoc.pages.length)return; pageIdx=i; loadPage(); }
+
+  /* ============ Share / export (documents only) ============ */
+  function fileSafe(name){ return (name||"document").replace(/[^A-Za-z0-9._-]+/g,"_").replace(/^[._-]+|[._-]+$/g,"").slice(0,60)||"document"; }
+
+  // Read a JPEG's dimensions + component count from its SOF marker.
+  function parseJpeg(buf){
+    let w=0,h=0,comps=3,i=2;
+    while(i<buf.length-1){
+      if(buf[i]!==0xFF){ i++; continue; }
+      let m=buf[i+1];
+      if(m===0xFF){ i++; continue; }
+      if(m===0xD8||m===0xD9||(m>=0xD0&&m<=0xD7)||m===0x01){ i+=2; continue; }
+      const len=(buf[i+2]<<8)|buf[i+3];
+      if(m>=0xC0&&m<=0xCF && m!==0xC4 && m!==0xC8 && m!==0xCC){
+        h=(buf[i+5]<<8)|buf[i+6]; w=(buf[i+7]<<8)|buf[i+8]; comps=buf[i+9]; break;
+      }
+      i+=2+len;
+    }
+    return {w,h,comps};
+  }
+  function blobSize(blob){ return new Promise(res=>{ const u=URL.createObjectURL(blob); const im=new Image(); im.onload=()=>{res({w:im.naturalWidth,h:im.naturalHeight});URL.revokeObjectURL(u);}; im.onerror=()=>{res({w:0,h:0});URL.revokeObjectURL(u);}; im.src=u; }); }
+
+  // Build a PDF embedding the page JPEGs directly (DCTDecode) — no re-encode, fully offline.
+  async function buildPdfFromImages(blobs){
+    const enc=s=>{ const u=new Uint8Array(s.length); for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i)&0xff; return u; };
+    const parts=[]; let len=0;
+    const push=x=>{ const u=(typeof x==="string")?enc(x):x; parts.push(u); len+=u.length; };
+    const imgs=[];
+    for(const b of blobs){
+      const buf=new Uint8Array(await b.arrayBuffer());
+      let {w,h,comps}=parseJpeg(buf);
+      if(!w||!h){ const d=await blobSize(b); w=d.w||1; h=d.h||1; comps=3; }
+      imgs.push({buf,w,h,comps});
+    }
+    const N=imgs.length, totalObjs=2+N*3, off=new Array(totalObjs+1).fill(0);
+    push("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n");
+    off[1]=len; push("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    const kids=imgs.map((_,i)=>`${3+i*3} 0 R`).join(" ");
+    off[2]=len; push(`2 0 obj\n<< /Type /Pages /Kids [${kids}] /Count ${N} >>\nendobj\n`);
+    imgs.forEach((im,i)=>{
+      const pageN=3+i*3, contN=4+i*3, imgN=5+i*3;
+      const cs=im.comps===1?"/DeviceGray":(im.comps===4?"/DeviceCMYK":"/DeviceRGB");
+      off[pageN]=len; push(`${pageN} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${im.w} ${im.h}] /Resources << /XObject << /Im0 ${imgN} 0 R >> >> /Contents ${contN} 0 R >>\nendobj\n`);
+      const content=`q\n${im.w} 0 0 ${im.h} 0 0 cm\n/Im0 Do\nQ\n`;
+      off[contN]=len; push(`${contN} 0 obj\n<< /Length ${content.length} >>\nstream\n`); push(content); push("endstream\nendobj\n");
+      off[imgN]=len; push(`${imgN} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace ${cs} /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.buf.length} >>\nstream\n`); push(im.buf); push("\nendstream\nendobj\n");
+    });
+    const xrefStart=len;
+    let xref=`xref\n0 ${totalObjs+1}\n0000000000 65535 f \n`;
+    for(let n=1;n<=totalObjs;n++) xref+=String(off[n]).padStart(10,"0")+" 00000 n \n";
+    push(xref);
+    push(`trailer\n<< /Size ${totalObjs+1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`);
+    const out=new Uint8Array(len); let o=0; for(const p of parts){ out.set(p,o); o+=p.length; }
+    return new Blob([out],{type:"application/pdf"});
+  }
+
+  function canShareFiles(){ try{ return !!(navigator.canShare && navigator.canShare({files:[new File([new Blob(["x"])],"t.txt",{type:"text/plain"})]})); }catch(e){ return false; } }
+  function downloadBlob(blob,filename){ const url=URL.createObjectURL(blob); const a=el("a"); a.href=url; a.download=filename; document.body.appendChild(a); a.click(); setTimeout(()=>{a.remove();URL.revokeObjectURL(url);},1500); }
+
+  async function openShareSheet(doc, idx){
+    if(!doc||!doc.pages||!doc.pages.length)return;
+    const multi=doc.pages.length>1;
+    const base=fileSafe(doc.title||typeById(doc.type).name);
+    const ov=el("div","overlay"); ov.style.zIndex="70"; // above the full-screen viewer (z60)
+    ov.innerHTML=`<div class="sheet" style="max-width:420px"><div class="sheet-head">
+      <button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+      <h2>Share document</h2></div>
+      <div class="sheet-body">
+        <p class="hint" style="margin-top:0">Choose a format, then share it to another app or save it to your phone.</p>
+        <div class="segrow">
+          <button class="seg" data-fmt="pdf">PDF<small>${multi?"all pages":"document"}</small></button>
+          <button class="seg" data-fmt="image">Image<small>${multi?"this page":"the photo"}</small></button>
+        </div>
+        <button class="btn" id="shShare">Share…</button>
+        <button class="btn secondary" id="shSave" style="margin-top:10px">Save to device</button>
+        <div class="hint" id="shStat" style="text-align:center;min-height:16px;margin-top:12px">Preparing…</div>
+      </div></div>`;
+    document.body.appendChild(ov);
+    const close=pushLayer(()=>ov.remove());
+    ov.addEventListener("click",e=>{ if(e.target===ov)close(); });
+    ov.querySelector("[data-close]").addEventListener("click",close);
+
+    const shareBtn=ov.querySelector("#shShare"), saveBtn=ov.querySelector("#shSave"), stat=ov.querySelector("#shStat");
+    const segs=ov.querySelectorAll(".seg");
+    let fmt=multi?"pdf":"image";
+    const sharable=canShareFiles();
+    if(!sharable){ shareBtn.style.display="none"; }
+
+    // Build both files up front so the Share tap happens inside the user gesture (no await before share()).
+    let imgFile=null, pdfFile=null, ready=false;
+    shareBtn.disabled=true; saveBtn.disabled=true;
+    (async()=>{
+      try{
+        const imgBlob=doc.pages[Math.min(idx,doc.pages.length-1)].blob;
+        imgFile=new File([imgBlob], base+(multi?("_p"+(Math.min(idx,doc.pages.length-1)+1)):"")+".jpg", {type:"image/jpeg"});
+        pdfFile=new File([await buildPdfFromImages(doc.pages.map(p=>p.blob))], base+".pdf", {type:"application/pdf"});
+        ready=true; stat.textContent=""; shareBtn.disabled=false; saveBtn.disabled=false;
+      }catch(e){ stat.textContent="Couldn't prepare the file."; }
+    })();
+
+    function syncSeg(){ segs.forEach(s=>s.classList.toggle("on",s.dataset.fmt===fmt)); }
+    segs.forEach(s=>s.addEventListener("click",()=>{ fmt=s.dataset.fmt; syncSeg(); })); syncSeg();
+
+    shareBtn.addEventListener("click",()=>{
+      if(!ready)return;
+      const file=fmt==="pdf"?pdfFile:imgFile;
+      if(navigator.canShare && navigator.canShare({files:[file]})){
+        navigator.share({files:[file], title:doc.title||base}).then(()=>close())
+          .catch(err=>{ if(err&&err.name==="AbortError")return; stat.textContent="Sharing wasn't available — try Save instead."; });
+      } else { stat.textContent="Sharing isn't supported here — use Save to device."; }
+    });
+    saveBtn.addEventListener("click",()=>{ if(!ready)return; const file=fmt==="pdf"?pdfFile:imgFile; downloadBlob(file,file.name); toast("Saved "+file.name); close(); });
+  }
 
   function fitImage(){
     // center fit within stage
