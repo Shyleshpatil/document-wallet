@@ -277,6 +277,70 @@
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
   .hint{font-size:12.5px;color:var(--muted);line-height:1.5;margin-top:8px}
   .divider{height:1px;background:var(--line);margin:18px 0}
+
+  /* ---------- Cards section ---------- */
+  #cardsSection{padding:2px 16px 24px}
+  .cards-head{display:flex;align-items:center;justify-content:space-between;margin:20px 2px 12px}
+  .cards-head h3{margin:0;font-size:15px;font-weight:750;letter-spacing:.2px;display:flex;align-items:center;gap:8px}
+  .cards-head h3 svg{width:18px;height:18px;color:var(--muted)}
+  .addcard{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:650;color:var(--brand);
+    background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:7px 13px;box-shadow:var(--shadow)}
+  .addcard svg{width:15px;height:15px}
+  .cardlist{display:flex;flex-direction:column;gap:11px}
+  .cardrow{position:relative;border-radius:16px;overflow:hidden;padding:15px 16px;min-height:74px;width:100%;text-align:left;
+    display:flex;align-items:center;gap:14px;color:#fff;box-shadow:0 8px 22px rgba(0,0,0,.20)}
+  .cardrow::after{content:"";position:absolute;right:-30px;top:-40px;width:140px;height:140px;border-radius:50%;
+    background:rgba(255,255,255,.08)}
+  .cardrow .chip{width:32px;height:25px;border-radius:5px;flex:none;z-index:1;
+    background:linear-gradient(135deg,#f3e2a8,#c9a94e);box-shadow:inset 0 0 4px rgba(0,0,0,.35)}
+  .cardrow .cr-main{flex:1;min-width:0;z-index:1}
+  .cardrow .cr-name{font-size:15.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cardrow .cr-mask{font-size:13px;opacity:.8;letter-spacing:3px;margin-top:3px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .cardrow .cr-lock{opacity:.9;flex:none;z-index:1;display:flex;align-items:center;gap:5px;font-size:11px;font-weight:600}
+  .cardrow .cr-lock svg{width:18px;height:18px}
+  .cardrow:active{transform:scale(.99)}
+  .cardempty{color:var(--muted);font-size:13.5px;padding:8px 2px 2px;line-height:1.5}
+
+  /* ---------- Card reveal (raise + password + flip) ---------- */
+  .cardreveal{position:fixed;inset:0;z-index:130;display:flex;align-items:center;justify-content:center;padding:24px;
+    background:rgba(0,0,0,.55);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+  .flipwrap{width:100%;max-width:380px;perspective:1800px}
+  .flipinner{position:relative;width:100%;aspect-ratio:1.586/1;transform-style:preserve-3d;
+    transition:transform .72s cubic-bezier(.2,.8,.2,1)}
+  .flipinner.flipped{transform:rotateY(180deg)}
+  .face{position:absolute;inset:0;border-radius:18px;overflow:hidden;color:#fff;padding:20px;
+    backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 30px 70px rgba(0,0,0,.55);
+    display:flex;flex-direction:column}
+  .face .brand{position:absolute;top:18px;right:20px;font-size:14px;font-weight:800;letter-spacing:1px;opacity:.95}
+  .face .fchip{width:44px;height:34px;border-radius:7px;background:linear-gradient(135deg,#f3e2a8,#c9a94e);
+    box-shadow:inset 0 0 6px rgba(0,0,0,.35)}
+  .face.back{transform:rotateY(180deg)}
+  .face .fname{position:absolute;left:20px;bottom:18px;font-size:15px;font-weight:700;max-width:70%;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .face .fmask{position:absolute;left:20px;bottom:46px;font-size:19px;letter-spacing:3px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;opacity:.92}
+  .face .fnum{position:absolute;left:20px;right:18px;top:66px;font-size:17px;letter-spacing:1px;white-space:nowrap;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;display:flex;align-items:center;gap:10px}
+  .face .fnum .cp{margin-left:auto}
+  .face .frow{position:absolute;bottom:16px;left:20px;right:20px;display:flex;gap:22px;align-items:flex-end}
+  .face .frow .lab{font-size:9px;letter-spacing:1px;opacity:.6;text-transform:uppercase;margin-bottom:2px}
+  .face .frow .val{font-size:15px;font-weight:650;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;display:flex;align-items:center;gap:7px}
+  .cp{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:7px;
+    background:rgba(255,255,255,.16);color:#fff;flex:none}
+  .cp:active{background:rgba(255,255,255,.3)}
+  .cp svg{width:14px;height:14px}
+  .revealpad{margin-top:18px;background:var(--surface);border-radius:16px;padding:16px;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+  .revealpad p{margin:0 0 11px;font-size:13px;color:var(--muted);text-align:center}
+  .revealpad .pwrow{display:flex;gap:9px}
+  .revealpad input{flex:1;border:1px solid var(--line);background:var(--surface-2);color:var(--text);
+    border-radius:12px;padding:12px 14px;font-size:16px;outline:none}
+  .revealpad input.err,.sheet input.err{border-color:var(--danger);animation:shake .4s}
+  .revealpad .btn{width:auto;padding:12px 16px;margin:0;flex:none}
+  .revealactions{margin-top:16px;display:flex;gap:10px;justify-content:center}
+  .revealactions .btn{width:auto;padding:12px 22px;margin:0}
+  .revealactions .btn.ghost{background:rgba(255,255,255,.16);color:#fff;box-shadow:none}
+  .flipwrap.enter .flipinner{animation:cardrise .5s cubic-bezier(.2,.9,.3,1.2)}
+  @keyframes cardrise{0%{transform:translateY(40px) scale(.86);opacity:0}60%{transform:translateY(-6px) scale(1.03);opacity:1}100%{transform:translateY(0) scale(1)}}
 </style>
 </head>
 <body>
@@ -300,6 +364,7 @@
   </div>
 
   <div id="main"></div>
+  <div id="cardsSection"></div>
 </div>
 
 <button class="fab" id="fab">
@@ -366,12 +431,15 @@
   });
 
   /* ============ IndexedDB ============ */
-  const DB_NAME="docWalletDB", STORE="documents";
+  const DB_NAME="docWalletDB", STORE="documents", CARD_STORE="cards";
   let db;
   function openDB(){
     return new Promise((res,rej)=>{
-      const r=indexedDB.open(DB_NAME,1);
-      r.onupgradeneeded=e=>{ const d=e.target.result; if(!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE,{keyPath:"id"}); };
+      const r=indexedDB.open(DB_NAME,2);
+      r.onupgradeneeded=e=>{ const d=e.target.result;
+        if(!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE,{keyPath:"id"});
+        if(!d.objectStoreNames.contains(CARD_STORE)) d.createObjectStore(CARD_STORE,{keyPath:"id"});
+      };
       r.onsuccess=e=>{ db=e.target.result; res(db); };
       r.onerror=e=>rej(e.target.error);
     });
@@ -380,10 +448,14 @@
   function dbAll(){ return new Promise((res,rej)=>{ const r=tx("readonly").getAll(); r.onsuccess=()=>res(r.result||[]); r.onerror=()=>rej(r.error); }); }
   function dbPut(doc){ return new Promise((res,rej)=>{ const r=tx("readwrite").put(doc); r.onsuccess=()=>res(); r.onerror=()=>rej(r.error); }); }
   function dbDel(id){ return new Promise((res,rej)=>{ const r=tx("readwrite").delete(id); r.onsuccess=()=>res(); r.onerror=()=>rej(r.error); }); }
+  function ctx(mode){ return db.transaction(CARD_STORE,mode).objectStore(CARD_STORE); }
+  function cardAll(){ return new Promise((res,rej)=>{ const r=ctx("readonly").getAll(); r.onsuccess=()=>res(r.result||[]); r.onerror=()=>rej(r.error); }); }
+  function cardPut(c){ return new Promise((res,rej)=>{ const r=ctx("readwrite").put(c); r.onsuccess=()=>res(); r.onerror=()=>rej(r.error); }); }
+  function cardDel(id){ return new Promise((res,rej)=>{ const r=ctx("readwrite").delete(id); r.onsuccess=()=>res(); r.onerror=()=>rej(r.error); }); }
 
   /* ============ Settings (localStorage) ============ */
   const LS="docWalletSettings";
-  let settings={theme:"light",pinEnabled:false,pinHash:null,notify:false};
+  let settings={theme:"light",pinEnabled:false,pinHash:null,notify:false,cardVault:null};
   function loadSettings(){ try{ const s=JSON.parse(localStorage.getItem(LS)); if(s)settings=Object.assign(settings,s); }catch(e){} }
   function saveSettings(){ try{ localStorage.setItem(LS,JSON.stringify(settings)); }catch(e){} }
   async function hashPin(pin){
@@ -392,8 +464,51 @@
     catch(e){ return "plain:"+pin; }
   }
 
+  /* ============ Card encryption (AES-GCM, key from PBKDF2) ============ */
+  const CARD_ITERS=200000, VERIFIER_TEXT="dw-cards-verify-v1";
+  function b64enc(buf){ const b=new Uint8Array(buf); let s=""; for(let i=0;i<b.length;i++)s+=String.fromCharCode(b[i]); return btoa(s); }
+  function b64dec(str){ const bin=atob(str); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i); return u; }
+  async function deriveCardKey(password, saltB64){
+    const salt=b64dec(saltB64);
+    const base=await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey(
+      {name:"PBKDF2", salt, iterations:CARD_ITERS, hash:"SHA-256"},
+      base, {name:"AES-GCM", length:256}, false, ["encrypt","decrypt"]);
+  }
+  async function aesEncrypt(key, obj){
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const data=new TextEncoder().encode(JSON.stringify(obj));
+    const ct=await crypto.subtle.encrypt({name:"AES-GCM", iv}, key, data);
+    return {iv:b64enc(iv), ct:b64enc(ct)};
+  }
+  async function aesDecrypt(key, ivB64, ctB64){
+    const iv=b64dec(ivB64);
+    const pt=await crypto.subtle.decrypt({name:"AES-GCM", iv}, key, b64dec(ctB64));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+  // Create the vault (first time a card password is set): store salt + an encrypted verifier.
+  async function createCardVault(password){
+    const salt=b64enc(crypto.getRandomValues(new Uint8Array(16)));
+    const key=await deriveCardKey(password, salt);
+    const v=await aesEncrypt(key, {v:VERIFIER_TEXT});
+    settings.cardVault={salt, iters:CARD_ITERS, iv:v.iv, ct:v.ct};
+    saveSettings();
+    return key;
+  }
+  function cardVaultExists(){ return !!(settings.cardVault && settings.cardVault.salt); }
+  // Verify a password against the stored verifier; returns the derived key or null.
+  async function unlockCardKey(password){
+    if(!cardVaultExists()) return null;
+    try{
+      const key=await deriveCardKey(password, settings.cardVault.salt);
+      const dec=await aesDecrypt(key, settings.cardVault.iv, settings.cardVault.ct);
+      return (dec && dec.v===VERIFIER_TEXT) ? key : null;
+    }catch(e){ return null; }
+  }
+
   /* ============ State ============ */
   let docs=[];           // all documents
+  let cards=[];          // encrypted card records {id,name,network,iv,ct,createdAt,updatedAt}
   let objectURLs=[];     // to revoke
 
   /* ============ Image processing ============ */
@@ -527,6 +642,7 @@
 
   function renderVault(filter){
     renderExpiryBanner();
+    renderCards();
     const q=(filter||"").trim().toLowerCase();
     const list=docs.slice().sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))
       .filter(d=>{ if(!q)return true; const t=typeById(d.type).name.toLowerCase();
@@ -617,6 +733,221 @@
         }, 320);
       };
     }catch(e){ /* animation is non-essential; never block saving */ }
+  }
+
+  /* ============ Cards (encrypted) ============ */
+  let sessionCardKey=null; // derived AES key cached for this session, for adding cards
+  const CARD_GRADS={
+    visa:"linear-gradient(135deg,#1a1f71,#3b4bb5)",
+    mastercard:"linear-gradient(135deg,#8e1b16,#f0932b)",
+    amex:"linear-gradient(135deg,#136f8b,#2e86de)",
+    rupay:"linear-gradient(135deg,#0b6e4f,#13a07a)",
+    discover:"linear-gradient(135deg,#6a4a12,#e68a1e)",
+    jcb:"linear-gradient(135deg,#5a2d82,#2e86de)",
+    other:"linear-gradient(135deg,#2a3550,#4a5878)"
+  };
+  function detectNetwork(numRaw){
+    const n=(numRaw||"").replace(/\D/g,"");
+    if(/^4/.test(n)) return "visa";
+    if(/^3[47]/.test(n)) return "amex";
+    if(/^(5[1-5]|2[2-7])/.test(n)) return "mastercard";
+    if(/^(60|6521|6522|81|82|508)/.test(n)) return "rupay";
+    if(/^(6011|64|65)/.test(n)) return "discover";
+    if(/^35/.test(n)) return "jcb";
+    return "other";
+  }
+  function brandLabel(net){ return {visa:"VISA",mastercard:"Mastercard",amex:"AMEX",rupay:"RuPay",discover:"Discover",jcb:"JCB",other:"CARD"}[net]||"CARD"; }
+  function gradFor(net){ return CARD_GRADS[net]||CARD_GRADS.other; }
+  function groupNumber(n, net){
+    const d=(n||"").replace(/\D/g,"");
+    if(net==="amex"){ const m=d.match(/^(\d{0,4})(\d{0,6})(\d{0,5})/); return [m[1],m[2],m[3]].filter(Boolean).join(" "); }
+    return d.replace(/(\d{4})(?=\d)/g,"$1 ").trim();
+  }
+  const copyIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+
+  function renderCards(){
+    const sec=$("#cardsSection"); if(!sec) return;
+    const rows = cards.slice().sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).map(c=>{
+      const net=c.network||"other";
+      return `<button class="cardrow" data-id="${c.id}" style="background:${gradFor(net)}">
+        <span class="chip"></span>
+        <span class="cr-main"><span class="cr-name">${esc(c.name)}</span><span class="cr-mask">•••• •••• •••• ••••</span></span>
+        <span class="cr-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Tap to view</span>
+      </button>`;
+    }).join("");
+    sec.innerHTML=`
+      <div class="cards-head">
+        <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20"/></svg>Cards</h3>
+        <button class="addcard" id="btnAddCard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add card</button>
+      </div>
+      ${cards.length? `<div class="cardlist">${rows}</div>`
+        : `<div class="cardempty">No cards yet. Add a card to store its number, expiry and CVV <b>encrypted</b> on this phone — hidden here behind your card password until you tap to reveal.</div>`}`;
+    sec.querySelector("#btnAddCard").addEventListener("click",()=>openAddCard());
+    sec.querySelectorAll(".cardrow").forEach(r=>r.addEventListener("click",()=>openCardReveal(r.dataset.id)));
+  }
+
+  function openAddCard(){
+    const ov=el("div","overlay");
+    ov.innerHTML=`<div class="sheet">
+      <div class="sheet-head">
+        <button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+        <h2>New card</h2>
+      </div>
+      <div class="sheet-body">
+        <div class="field"><label>Card name</label><input id="cName" type="text" placeholder="e.g. AIB Visa Debit"></div>
+        <div class="field"><label>Card number</label><input id="cNum" type="text" inputmode="numeric" autocomplete="off" placeholder="1234 5678 9012 3456"></div>
+        <div class="field" style="display:flex;gap:12px">
+          <div style="flex:1"><label>Expiry (MM/YY)</label><input id="cExp" type="text" inputmode="numeric" placeholder="MM/YY" maxlength="5"></div>
+          <div style="flex:1"><label>CVV</label><input id="cCvv" type="text" inputmode="numeric" autocomplete="off" placeholder="•••" maxlength="4"></div>
+        </div>
+        <div class="field"><label>Notes (optional)</label><textarea id="cNotes" placeholder="e.g. bank helpline, PIN hint…"></textarea></div>
+        <button class="btn" id="cSave">Save card</button>
+        <p class="hint">🔒 The number, expiry, CVV and notes are encrypted on this phone. Only the card name shows until you unlock it.${cardVaultExists()?"":" You'll set your card password when you save your first card."}</p>
+      </div></div>`;
+    document.body.appendChild(ov);
+    const close=pushLayer(()=>ov.remove());
+    ov.addEventListener("click",e=>{if(e.target===ov)close();});
+    ov.querySelector("[data-close]").addEventListener("click",close);
+    const num=ov.querySelector("#cNum");
+    num.addEventListener("input",()=>{ const net=detectNetwork(num.value); const pos=num.selectionStart; num.value=groupNumber(num.value,net); });
+    const exp=ov.querySelector("#cExp");
+    exp.addEventListener("input",()=>{ let v=exp.value.replace(/\D/g,"").slice(0,4); if(v.length>=3)v=v.slice(0,2)+"/"+v.slice(2); exp.value=v; });
+    ov.querySelector("#cCvv").addEventListener("input",e=>{ e.target.value=e.target.value.replace(/\D/g,"").slice(0,4); });
+    ov.querySelector("#cSave").addEventListener("click",()=>saveCard(ov,close));
+  }
+
+  async function saveCard(ov,close){
+    const name=ov.querySelector("#cName").value.trim();
+    const number=ov.querySelector("#cNum").value.trim();
+    const expiry=ov.querySelector("#cExp").value.trim();
+    const cvv=ov.querySelector("#cCvv").value.trim();
+    const notes=ov.querySelector("#cNotes").value.trim();
+    if(!name){ toast("Give the card a name"); return; }
+    if(!number && !cvv && !notes){ toast("Add the card number"); return; }
+    let key=sessionCardKey;
+    if(!key){
+      key = cardVaultExists() ? await askCardPasswordModal("enter") : await askCardPasswordModal("create");
+      if(!key) return;            // cancelled
+      sessionCardKey=key;
+    }
+    let enc;
+    try{ enc=await aesEncrypt(key,{number,expiry,cvv,notes}); }
+    catch(e){ toast("Could not encrypt — try again"); return; }
+    const now=Date.now();
+    const rec={id:"c_"+now+"_"+Math.random().toString(36).slice(2,7),name,network:detectNetwork(number),iv:enc.iv,ct:enc.ct,createdAt:now,updatedAt:now};
+    try{ await cardPut(rec); }catch(e){ toast("Could not save card"); return; }
+    cards.push(rec);
+    close(); renderCards(); toast("Card saved 🔒");
+  }
+
+  // Password modal for creating the vault or entering the card password. Resolves to a CryptoKey or null.
+  function askCardPasswordModal(mode){
+    return new Promise(resolve=>{
+      const create = mode==="create";
+      const ov=el("div","overlay");
+      ov.innerHTML=`<div class="sheet" style="max-width:440px">
+        <div class="sheet-head">
+          <button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+          <h2>${create?"Set a card password":"Enter card password"}</h2>
+        </div>
+        <div class="sheet-body">
+          <p class="hint" style="margin-top:0;margin-bottom:14px">${create
+            ? "This password encrypts your cards. It can be the same as your app PIN or a new one. ⚠️ If you forget it, your saved cards <b>cannot be recovered</b> — there is no reset."
+            : "Enter your card password to continue."}</p>
+          <div class="field"><label>${create?"New card password":"Card password"}</label><input id="pw1" type="password" autocomplete="off"></div>
+          ${create?`<div class="field"><label>Confirm password</label><input id="pw2" type="password" autocomplete="off"></div>`:""}
+          <div id="pwErr" style="color:var(--danger);font-size:13px;min-height:18px;margin-bottom:6px"></div>
+          <button class="btn" id="pwGo">${create?"Create & continue":"Unlock"}</button>
+        </div></div>`;
+      document.body.appendChild(ov);
+      let settled=false;
+      const close=pushLayer(()=>ov.remove());
+      const done=(val)=>{ if(settled)return; settled=true; close(); resolve(val); };
+      ov.addEventListener("click",e=>{ if(e.target===ov) done(null); });
+      ov.querySelector("[data-close]").addEventListener("click",()=>done(null));
+      const err=ov.querySelector("#pwErr");
+      const go=async()=>{
+        const p1=ov.querySelector("#pw1").value;
+        if(create){
+          const p2=ov.querySelector("#pw2").value;
+          if(p1.length<4){ err.textContent="Use at least 4 characters."; return; }
+          if(p1!==p2){ err.textContent="Passwords do not match."; return; }
+          let key; try{ key=await createCardVault(p1); }catch(e){ err.textContent="Could not set password."; return; }
+          done(key);
+        } else {
+          const key=await unlockCardKey(p1);
+          if(!key){ err.textContent="Wrong password."; const i=ov.querySelector("#pw1"); i.classList.add("err"); setTimeout(()=>i.classList.remove("err"),420); return; }
+          done(key);
+        }
+      };
+      ov.querySelector("#pwGo").addEventListener("click",go);
+      ov.querySelector("#pw1").addEventListener("keydown",e=>{ if(e.key==="Enter") go(); });
+      setTimeout(()=>{ const i=ov.querySelector("#pw1"); if(i)i.focus(); },60);
+    });
+  }
+
+  // Tap a card: raise it, ask the card password, then flip to reveal the details.
+  function openCardReveal(id){
+    const card=cards.find(c=>c.id===id); if(!card) return;
+    const net=card.network||"other";
+    const ov=el("div","cardreveal");
+    ov.innerHTML=`
+      <div class="flipwrap enter">
+        <div class="flipinner">
+          <div class="face front" style="background:${gradFor(net)}">
+            <div class="fchip"></div>
+            <div class="brand">${brandLabel(net)}</div>
+            <div class="fmask">•••• •••• •••• ••••</div>
+            <div class="fname">${esc(card.name)}</div>
+          </div>
+          <div class="face back" style="background:${gradFor(net)}">
+            <div class="brand">${brandLabel(net)}</div>
+            <div class="fnum" id="bkNum"></div>
+            <div class="frow">
+              <div><div class="lab">Expiry</div><div class="val" id="bkExp">—</div></div>
+              <div><div class="lab">CVV</div><div class="val" id="bkCvv">—</div></div>
+              <div style="margin-left:auto;text-align:right"><div class="lab">&nbsp;</div><div class="val" style="font-weight:700">${esc(card.name)}</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="revealpad" id="revPad">
+          <p>🔒 Enter your card password to reveal <b>${esc(card.name)}</b></p>
+          <div class="pwrow">
+            <input id="revPw" type="password" inputmode="text" autocomplete="off" placeholder="Card password">
+            <button class="btn" id="revGo">Unlock</button>
+          </div>
+        </div>
+        <div class="revealactions" id="revActions" style="display:none;flex-direction:column;gap:12px">
+          <div id="revNote" style="color:#fff;font-size:13px;opacity:.92;text-align:center;max-width:360px;line-height:1.5"></div>
+          <button class="btn ghost" id="revClose">Done</button>
+        </div>
+      </div>`;
+    document.body.appendChild(ov);
+    const close=pushLayer(()=>{ clearTimeout(ov._t); ov.remove(); });
+    const inner=ov.querySelector(".flipinner");
+    ov.addEventListener("click",e=>{ if(e.target===ov) close(); });
+    const pw=ov.querySelector("#revPw");
+    const go=async()=>{
+      const key=await unlockCardKey(pw.value);
+      if(!key){ pw.classList.add("err"); pw.value=""; setTimeout(()=>pw.classList.remove("err"),420); return; }
+      let d; try{ d=await aesDecrypt(key,card.iv,card.ct); }catch(e){ pw.classList.add("err"); return; }
+      const num=d.number||"";
+      const digits=num.replace(/\D/g,"");
+      ov.querySelector("#bkNum").innerHTML = `<span>${esc(groupNumber(num,net)||"—")}</span>`+(digits?`<button class="cp" data-copy="${esc(digits)}" aria-label="Copy number">${copyIcon}</button>`:"");
+      ov.querySelector("#bkExp").textContent = d.expiry||"—";
+      ov.querySelector("#bkCvv").innerHTML = `<span>${esc(d.cvv||"—")}</span>`+(d.cvv?`<button class="cp" data-copy="${esc(d.cvv)}" aria-label="Copy CVV">${copyIcon}</button>`:"");
+      const note=ov.querySelector("#revNote"); if(d.notes){ note.textContent="📝 "+d.notes; } else { note.style.display="none"; }
+      inner.classList.add("flipped");
+      ov.querySelector("#revPad").style.display="none";
+      ov.querySelector("#revActions").style.display="flex";
+      ov.querySelectorAll(".cp").forEach(b=>b.addEventListener("click",ev=>{ ev.stopPropagation();
+        try{ (navigator.clipboard&&navigator.clipboard.writeText(b.dataset.copy)); toast("Copied"); }catch(e){ toast("Copy not available"); } }));
+      clearTimeout(ov._t); ov._t=setTimeout(()=>{ try{close();}catch(e){} }, 45000); // auto-lock
+    };
+    ov.querySelector("#revGo").addEventListener("click",go);
+    pw.addEventListener("keydown",e=>{ if(e.key==="Enter") go(); });
+    ov.querySelector("#revClose").addEventListener("click",()=>close());
+    setTimeout(()=>{ try{pw.focus();}catch(e){} },440);
   }
 
   /* ============ Add / Edit sheet ============ */
@@ -1186,12 +1517,18 @@
   function dataURLtoBlob(d){ const [h,b]=d.split(","); const mime=(h.match(/:(.*?);/)||[])[1]||"image/jpeg"; const bin=atob(b); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i); return new Blob([u],{type:mime}); }
 
   async function doBackup(){
-    if(!docs.length){ toast("No documents to back up"); return; }
+    if(!docs.length && !cards.length){ toast("Nothing to back up yet"); return; }
     toast("Preparing backup…");
-    const out={app:"MyDocumentWallet",version:1,exportedAt:new Date().toISOString(),documents:[]};
+    const out={app:"MyDocumentWallet",version:2,exportedAt:new Date().toISOString(),documents:[]};
     for(const d of docs){
       const pages=[]; for(const p of d.pages){ pages.push({data:await blobToDataURL(p.blob),thumb:p.thumb||null}); }
       out.documents.push({id:d.id,type:d.type,title:d.title,notes:d.notes,expiry:d.expiry,createdAt:d.createdAt,updatedAt:d.updatedAt,pages});
+    }
+    // Cards are already encrypted at rest; include them as-is plus the vault config so the
+    // same card password still opens them after a restore. (The password itself is never stored.)
+    if(cards.length){
+      out.cards=cards.map(c=>({id:c.id,name:c.name,network:c.network,iv:c.iv,ct:c.ct,createdAt:c.createdAt,updatedAt:c.updatedAt}));
+      out.cardVault=settings.cardVault||null;
     }
     const text=JSON.stringify(out);
     showBackupResult(text);
@@ -1256,8 +1593,9 @@
   async function importBackup(text){
     let data; try{ data=JSON.parse(text); }catch(e){ toast("That is not a valid backup"); return; }
     const arr = Array.isArray(data)?data : (data.documents||[]);
-    if(!arr.length){ toast("No documents in backup"); return; }
-    toast("Restoring…"); let added=0;
+    const cardArr = (!Array.isArray(data) && Array.isArray(data.cards)) ? data.cards : [];
+    if(!arr.length && !cardArr.length){ toast("Nothing to restore in this backup"); return; }
+    toast("Restoring…"); let added=0, cadded=0;
     for(const d of arr){
       try{
         const pages=(d.pages||[]).map(p=>({blob:dataURLtoBlob(p.data),thumb:p.thumb||null}));
@@ -1268,7 +1606,27 @@
         await dbPut(doc); const i=docs.findIndex(x=>x.id===doc.id); if(i>=0)docs[i]=doc; else docs.push(doc); added++;
       }catch(e){}
     }
-    renderVault($("#search").value); toast(added+" document"+(added===1?"":"s")+" restored");
+    // Restore encrypted cards. The vault config (salt + verifier) is needed to open them, so adopt it
+    // only if this phone has no card vault yet — otherwise the restored cards would be unopenable here.
+    let vaultNote="";
+    if(cardArr.length){
+      if(!cardVaultExists() && data.cardVault){ settings.cardVault=data.cardVault; saveSettings(); }
+      const vaultMatches = !!(data.cardVault && settings.cardVault && data.cardVault.salt===settings.cardVault.salt);
+      for(const c of cardArr){
+        try{
+          if(!c.iv||!c.ct) continue;
+          const rec={ id:(cards.some(x=>x.id===c.id)?("c_"+Date.now()+"_"+Math.random().toString(36).slice(2,7)):c.id)||("c_"+Date.now()),
+            name:c.name||"Card", network:c.network||"other", iv:c.iv, ct:c.ct,
+            createdAt:c.createdAt||Date.now(), updatedAt:c.updatedAt||Date.now() };
+          await cardPut(rec); const i=cards.findIndex(x=>x.id===rec.id); if(i>=0)cards[i]=rec; else cards.push(rec); cadded++;
+        }catch(e){}
+      }
+      if(!vaultMatches) vaultNote=" — open restored cards with the card password from that backup";
+    }
+    sessionCardKey=null; // force re-entry of the card password after a restore
+    renderVault($("#search").value);
+    const parts=[]; if(added)parts.push(added+" document"+(added===1?"":"s")); if(cadded)parts.push(cadded+" card"+(cadded===1?"":"s"));
+    toast((parts.join(" & ")||"Nothing")+" restored"+vaultNote);
   }
 
   /* ============ PIN pad ============ */
@@ -1337,6 +1695,7 @@
     try{ if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="vendor/pdf.worker.min.js"; }catch(e){}
     try{ if(navigator.storage&&navigator.storage.persist){ navigator.storage.persist(); } }catch(e){}
     try{ await openDB(); docs=await dbAll(); }catch(e){ docs=[]; toast("Storage unavailable"); }
+    try{ cards=await cardAll(); }catch(e){ cards=[]; }
     if(settings.pinEnabled&&settings.pinHash){ await requireUnlock(); }
     renderVault("");
     if(settings.notify && canNotify()){ registerPeriodicExpiryCheck(); checkAndNotify(false); }

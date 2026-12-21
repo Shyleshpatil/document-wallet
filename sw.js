@@ -1,5 +1,5 @@
 /* My Document Wallet - offline service worker */
-const CACHE = "wallet-v5";
+const CACHE = "wallet-v6";
 const ASSETS = [
   "./",
   "./index.html",
@@ -66,7 +66,9 @@ const EXPIRY_NOTIFY_DAYS = 90; // ~3 months
 function swOpenDB() {
   return new Promise((res, rej) => {
     let r;
-    try { r = indexedDB.open("docWalletDB", 1); } catch (e) { rej(e); return; }
+    // No version here: open whatever version the app created, so bumping the app's
+    // schema never makes this background open throw a VersionError.
+    try { r = indexedDB.open("docWalletDB"); } catch (e) { rej(e); return; }
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
     r.onupgradeneeded = () => {}; // never create the store here; the app owns the schema
