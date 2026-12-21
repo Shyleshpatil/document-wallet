@@ -332,6 +332,10 @@
   .revealpad{margin-top:18px;background:var(--surface);border-radius:16px;padding:16px;box-shadow:0 20px 50px rgba(0,0,0,.4)}
   .revealpad p{margin:0 0 11px;font-size:13px;color:var(--muted);text-align:center}
   .revealpad .pwrow{display:flex;gap:9px}
+  .revealpad .keypad{width:-moz-fit-content;width:fit-content;margin:0 auto}
+  .keypad.compact{grid-template-columns:repeat(3,60px);gap:9px}
+  .keypad.compact button{height:60px;font-size:22px}
+  .keypad.compact span{height:60px}
   .revealpad input{flex:1;border:1px solid var(--line);background:var(--surface-2);color:var(--text);
     border-radius:12px;padding:12px 14px;font-size:16px;outline:none}
   .revealpad input.err,.sheet input.err{border-color:var(--danger);animation:shake .4s}
@@ -781,7 +785,7 @@
         <button class="addcard" id="btnAddCard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add card</button>
       </div>
       ${cards.length? `<div class="cardlist">${rows}</div>`
-        : `<div class="cardempty">No cards yet. Add a card to store its number, expiry and CVV <b>encrypted</b> on this phone — hidden here behind your card password until you tap to reveal.</div>`}`;
+        : `<div class="cardempty">No cards yet. Add a card to store its number, expiry and CVV <b>encrypted</b> on this phone — hidden here behind your 4-digit card PIN until you tap to reveal.</div>`}`;
     sec.querySelector("#btnAddCard").addEventListener("click",()=>openAddCard());
     sec.querySelectorAll(".cardrow").forEach(r=>r.addEventListener("click",()=>openCardReveal(r.dataset.id)));
   }
@@ -809,7 +813,7 @@
         <div class="field"><label>Notes (optional)</label><textarea id="cNotes" placeholder="e.g. bank helpline, PIN hint…">${esc(d.notes||"")}</textarea></div>
         <button class="btn" id="cSave">${isEdit?"Save changes":"Save card"}</button>
         ${isEdit?`<button class="btn danger" id="cDelete" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>Delete card</button>`:""}
-        <p class="hint">🔒 The number, expiry, CVV and notes are encrypted on this phone. Only the card name shows until you unlock it.${(cardVaultExists()||isEdit)?"":" You'll set your card password when you save your first card."}</p>
+        <p class="hint">🔒 The number, expiry, CVV and notes are encrypted on this phone. Only the card name shows until you unlock it.${(cardVaultExists()||isEdit)?"":" You'll set a 4-digit card PIN when you save your first card."}</p>
       </div></div>`;
     document.body.appendChild(ov);
     const close=pushLayer(()=>ov.remove(), reuse);
@@ -836,7 +840,7 @@
     if(!number && !cvv && !notes){ toast("Add the card number"); return; }
     let key=keyIn||sessionCardKey;
     if(!key){
-      key = cardVaultExists() ? await askCardPasswordModal("enter") : await askCardPasswordModal("create");
+      key = cardVaultExists() ? await askCardPin("enter") : await askCardPin("create");
       if(!key) return;            // cancelled
       sessionCardKey=key;
     }
@@ -874,49 +878,31 @@
     });
   }
 
-  // Password modal for creating the vault or entering the card password. Resolves to a CryptoKey or null.
-  function askCardPasswordModal(mode){
+  // PIN flow for creating the vault or entering the card PIN. Resolves to a CryptoKey or null (cancelled).
+  function askCardPin(mode){
     return new Promise(resolve=>{
-      const create = mode==="create";
-      const ov=el("div","overlay");
-      ov.innerHTML=`<div class="sheet" style="max-width:440px">
-        <div class="sheet-head">
-          <button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
-          <h2>${create?"Set a card password":"Enter card password"}</h2>
-        </div>
-        <div class="sheet-body">
-          <p class="hint" style="margin-top:0;margin-bottom:14px">${create
-            ? "This password encrypts your cards. It can be the same as your app PIN or a new one. ⚠️ If you forget it, your saved cards <b>cannot be recovered</b> — there is no reset."
-            : "Enter your card password to continue."}</p>
-          <div class="field"><label>${create?"New card password":"Card password"}</label><input id="pw1" type="password" autocomplete="off"></div>
-          ${create?`<div class="field"><label>Confirm password</label><input id="pw2" type="password" autocomplete="off"></div>`:""}
-          <div id="pwErr" style="color:var(--danger);font-size:13px;min-height:18px;margin-bottom:6px"></div>
-          <button class="btn" id="pwGo">${create?"Create & continue":"Unlock"}</button>
-        </div></div>`;
-      document.body.appendChild(ov);
       let settled=false;
-      const close=pushLayer(()=>ov.remove());
-      const done=(val)=>{ if(settled)return; settled=true; close(); resolve(val); };
-      ov.addEventListener("click",e=>{ if(e.target===ov) done(null); });
-      ov.querySelector("[data-close]").addEventListener("click",()=>done(null));
-      const err=ov.querySelector("#pwErr");
-      const go=async()=>{
-        const p1=ov.querySelector("#pw1").value;
-        if(create){
-          const p2=ov.querySelector("#pw2").value;
-          if(p1.length<4){ err.textContent="Use at least 4 characters."; return; }
-          if(p1!==p2){ err.textContent="Passwords do not match."; return; }
-          let key; try{ key=await createCardVault(p1); }catch(e){ err.textContent="Could not set password."; return; }
-          done(key);
-        } else {
-          const key=await unlockCardKey(p1);
-          if(!key){ err.textContent="Wrong password."; const i=ov.querySelector("#pw1"); i.classList.add("err"); setTimeout(()=>i.classList.remove("err"),420); return; }
-          done(key);
-        }
-      };
-      ov.querySelector("#pwGo").addEventListener("click",go);
-      ov.querySelector("#pw1").addEventListener("keydown",e=>{ if(e.key==="Enter") go(); });
-      setTimeout(()=>{ const i=ov.querySelector("#pw1"); if(i)i.focus(); },60);
+      const finish=(v)=>{ if(!settled){ settled=true; resolve(v); } };
+      const hookCancel=(lock)=>{ const c=lock.querySelector('[data-k="cancel"]'); if(c) c.addEventListener("click",()=>finish(null)); };
+      if(mode==="create"){
+        const l1=showPinPad("Create a card PIN","This PIN encrypts your cards — remember it",async(pin1)=>{
+          const l2=showPinPad("Confirm card PIN","Enter the same 4-digit PIN again",async(pin2)=>{
+            if(pin1!==pin2){ return false; }                 // shake + retry
+            let key; try{ key=await createCardVault(pin1); }catch(e){ return false; }
+            finish(key); return true;
+          });
+          hookCancel(l2);
+          return true;                                        // close the first pad
+        });
+        hookCancel(l1);
+      } else {
+        const l=showPinPad("Enter card PIN","Unlock your cards",async(pin)=>{
+          const key=await unlockCardKey(pin);
+          if(!key) return false;                              // shake + retry
+          finish(key); return true;
+        });
+        hookCancel(l);
+      }
     });
   }
 
@@ -945,10 +931,13 @@
           </div>
         </div>
         <div class="revealpad" id="revPad">
-          <p>🔒 Enter your card password to reveal <b>${esc(card.name)}</b></p>
-          <div class="pwrow">
-            <input id="revPw" type="password" inputmode="text" autocomplete="off" placeholder="Card password">
-            <button class="btn" id="revGo">Unlock</button>
+          <p>🔒 Enter your card PIN to reveal <b>${esc(card.name)}</b></p>
+          <div class="pindots" id="revDots" style="justify-content:center;margin-bottom:16px">${[0,1,2,3].map(()=>'<div class="pd"></div>').join("")}</div>
+          <div class="keypad compact" id="revKeys">
+            ${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join("")}
+            <span></span>
+            <button data-k="0">0</button>
+            <button class="fn" data-k="del"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><path d="M18 9l-6 6M12 9l6 6"/></svg></button>
           </div>
         </div>
         <div class="revealactions" id="revActions" style="display:none;flex-direction:column;gap:12px">
@@ -963,11 +952,15 @@
     const close=pushLayer(()=>{ clearTimeout(ov._t); ov.remove(); });
     const inner=ov.querySelector(".flipinner");
     ov.addEventListener("click",e=>{ if(e.target===ov) close(); });
-    const pw=ov.querySelector("#revPw");
-    const go=async()=>{
-      const key=await unlockCardKey(pw.value);
-      if(!key){ pw.classList.add("err"); pw.value=""; setTimeout(()=>pw.classList.remove("err"),420); return; }
-      let d; try{ d=await aesDecrypt(key,card.iv,card.ct); }catch(e){ pw.classList.add("err"); return; }
+    const dots=ov.querySelectorAll("#revDots .pd"); const dotsWrap=ov.querySelector("#revDots");
+    let entry="", busy=false;
+    const paint=()=>dots.forEach((dd,i)=>dd.classList.toggle("fill",i<entry.length));
+    const wrongPin=()=>{ dotsWrap.classList.add("err"); setTimeout(()=>{ entry=""; paint(); dotsWrap.classList.remove("err"); },450); };
+    const reveal=async()=>{
+      busy=true;
+      const key=await unlockCardKey(entry);
+      if(!key){ busy=false; wrongPin(); return; }
+      let d; try{ d=await aesDecrypt(key,card.iv,card.ct); }catch(e){ busy=false; wrongPin(); return; }
       const num=d.number||"";
       const digits=num.replace(/\D/g,"");
       ov.querySelector("#bkNum").innerHTML = `<span>${esc(groupNumber(num,net)||"—")}</span>`+(digits?`<button class="cp" data-copy="${esc(digits)}" aria-label="Copy number">${copyIcon}</button>`:"");
@@ -984,10 +977,15 @@
       if(editBtn) editBtn.onclick=()=>{ close(true); openCardForm(card, d, key, true); };
       clearTimeout(ov._t); ov._t=setTimeout(()=>{ try{close();}catch(e){} }, 45000); // auto-lock
     };
-    ov.querySelector("#revGo").addEventListener("click",go);
-    pw.addEventListener("keydown",e=>{ if(e.key==="Enter") go(); });
+    ov.querySelectorAll("#revKeys button").forEach(b=>b.addEventListener("click",()=>{
+      if(busy) return;
+      const k=b.dataset.k;
+      if(k==="del"){ entry=entry.slice(0,-1); paint(); return; }
+      if(entry.length>=4) return;
+      entry+=k; paint();
+      if(entry.length===4){ setTimeout(()=>{ if(!busy) reveal(); },110); }
+    }));
     ov.querySelector("#revClose").addEventListener("click",()=>close());
-    setTimeout(()=>{ try{pw.focus();}catch(e){} },440);
   }
 
   /* ============ Add / Edit sheet ============ */
@@ -1661,7 +1659,7 @@
           await cardPut(rec); const i=cards.findIndex(x=>x.id===rec.id); if(i>=0)cards[i]=rec; else cards.push(rec); cadded++;
         }catch(e){}
       }
-      if(!vaultMatches) vaultNote=" — open restored cards with the card password from that backup";
+      if(!vaultMatches) vaultNote=" — open restored cards with the card PIN from that backup";
     }
     sessionCardKey=null; // force re-entry of the card password after a restore
     renderVault($("#search").value);
