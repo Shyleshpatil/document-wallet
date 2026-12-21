@@ -142,10 +142,10 @@
 
   /* ---------- Sheet / modal ---------- */
   .overlay{position:fixed;inset:0;z-index:50;background:rgba(10,14,22,.55);display:flex;
-    align-items:flex-end;justify-content:center;backdrop-filter:blur(2px)}
+    align-items:flex-end;justify-content:center;backdrop-filter:blur(2px);overscroll-behavior:contain;touch-action:none}
   @media(min-width:560px){.overlay{align-items:center}}
   .sheet{
-    background:var(--surface);width:100%;max-width:720px;max-height:92vh;overflow-y:auto;
+    background:var(--surface);width:100%;max-width:720px;max-height:92vh;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;
     border-radius:22px 22px 0 0;box-shadow:var(--shadow);padding-bottom:calc(16px + var(--safe-b));
     animation:slideup .28s cubic-bezier(.2,.8,.2,1);
   }
@@ -432,15 +432,32 @@
      when no panel is open. */
   const _layers = [];
   let _suppressPop = 0;
+  // Lock the background page while any panel is open, so scrolling/dragging the
+  // panel (or its dim backdrop) never leaks through to the document list behind.
+  let _lockY = 0, _locked = false;
+  function lockScroll(){
+    if(_locked) return; _locked = true;
+    _lockY = window.scrollY || document.documentElement.scrollTop || 0;
+    const b = document.body;
+    b.style.position="fixed"; b.style.top=(-_lockY)+"px"; b.style.left="0"; b.style.right="0"; b.style.width="100%"; b.style.overflow="hidden";
+  }
+  function unlockScroll(){
+    if(!_locked) return; _locked = false;
+    const b = document.body;
+    b.style.position=""; b.style.top=""; b.style.left=""; b.style.right=""; b.style.width=""; b.style.overflow="";
+    window.scrollTo(0, _lockY);
+  }
   function pushLayer(teardown, reuse){
     let done = false;
     function close(fromPop){
       if(done) return; done = true;
       const i = _layers.indexOf(close); if(i>=0) _layers.splice(i,1);
       try{ teardown(); }catch(e){}
+      if(_layers.length===0) unlockScroll();
       if(!fromPop){ _suppressPop++; try{ history.back(); }catch(e){ _suppressPop--; } }
     }
     _layers.push(close);
+    if(_layers.length===1) lockScroll();
     if(!reuse){ try{ history.pushState({layer:_layers.length},""); }catch(e){} }
     return close;
   }
