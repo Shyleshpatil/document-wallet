@@ -279,7 +279,7 @@
   .divider{height:1px;background:var(--line);margin:18px 0}
 
   /* ---------- Cards section ---------- */
-  #cardsSection{padding:2px 16px 24px}
+  #cardsSection{padding:2px 16px calc(120px + var(--safe-b))}
   .cards-head{display:flex;align-items:center;justify-content:space-between;margin:20px 2px 12px}
   .cards-head h3{margin:0;font-size:15px;font-weight:750;letter-spacing:.2px;display:flex;align-items:center;gap:8px}
   .cards-head h3 svg{width:18px;height:18px;color:var(--muted)}
@@ -786,37 +786,47 @@
     sec.querySelectorAll(".cardrow").forEach(r=>r.addEventListener("click",()=>openCardReveal(r.dataset.id)));
   }
 
-  function openAddCard(){
+  function openAddCard(){ openCardForm(null,null,null,false); }
+
+  // Add or edit a card. For edit, pass the existing record, its decrypted data, and the unlocked key.
+  // reuse=true adopts the current history layer (used when replacing the reveal overlay with the edit form).
+  function openCardForm(existing, data, keyIn, reuse){
+    const isEdit=!!existing;
+    const d=data||{};
     const ov=el("div","overlay");
     ov.innerHTML=`<div class="sheet">
       <div class="sheet-head">
         <button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
-        <h2>New card</h2>
+        <h2>${isEdit?"Edit card":"New card"}</h2>
       </div>
       <div class="sheet-body">
-        <div class="field"><label>Card name</label><input id="cName" type="text" placeholder="e.g. AIB Visa Debit"></div>
-        <div class="field"><label>Card number</label><input id="cNum" type="text" inputmode="numeric" autocomplete="off" placeholder="1234 5678 9012 3456"></div>
+        <div class="field"><label>Card name</label><input id="cName" type="text" placeholder="e.g. AIB Visa Debit" value="${esc(isEdit?existing.name:"")}"></div>
+        <div class="field"><label>Card number</label><input id="cNum" type="text" inputmode="numeric" autocomplete="off" placeholder="1234 5678 9012 3456" value="${esc(d.number||"")}"></div>
         <div class="field" style="display:flex;gap:12px">
-          <div style="flex:1"><label>Expiry (MM/YY)</label><input id="cExp" type="text" inputmode="numeric" placeholder="MM/YY" maxlength="5"></div>
-          <div style="flex:1"><label>CVV</label><input id="cCvv" type="text" inputmode="numeric" autocomplete="off" placeholder="•••" maxlength="4"></div>
+          <div style="flex:1"><label>Expiry (MM/YY)</label><input id="cExp" type="text" inputmode="numeric" placeholder="MM/YY" maxlength="5" value="${esc(d.expiry||"")}"></div>
+          <div style="flex:1"><label>CVV</label><input id="cCvv" type="text" inputmode="numeric" autocomplete="off" placeholder="•••" maxlength="4" value="${esc(d.cvv||"")}"></div>
         </div>
-        <div class="field"><label>Notes (optional)</label><textarea id="cNotes" placeholder="e.g. bank helpline, PIN hint…"></textarea></div>
-        <button class="btn" id="cSave">Save card</button>
-        <p class="hint">🔒 The number, expiry, CVV and notes are encrypted on this phone. Only the card name shows until you unlock it.${cardVaultExists()?"":" You'll set your card password when you save your first card."}</p>
+        <div class="field"><label>Notes (optional)</label><textarea id="cNotes" placeholder="e.g. bank helpline, PIN hint…">${esc(d.notes||"")}</textarea></div>
+        <button class="btn" id="cSave">${isEdit?"Save changes":"Save card"}</button>
+        ${isEdit?`<button class="btn danger" id="cDelete" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>Delete card</button>`:""}
+        <p class="hint">🔒 The number, expiry, CVV and notes are encrypted on this phone. Only the card name shows until you unlock it.${(cardVaultExists()||isEdit)?"":" You'll set your card password when you save your first card."}</p>
       </div></div>`;
     document.body.appendChild(ov);
-    const close=pushLayer(()=>ov.remove());
+    const close=pushLayer(()=>ov.remove(), reuse);
     ov.addEventListener("click",e=>{if(e.target===ov)close();});
     ov.querySelector("[data-close]").addEventListener("click",close);
     const num=ov.querySelector("#cNum");
-    num.addEventListener("input",()=>{ const net=detectNetwork(num.value); const pos=num.selectionStart; num.value=groupNumber(num.value,net); });
+    const fmtNum=()=>{ num.value=groupNumber(num.value,detectNetwork(num.value)); };
+    num.addEventListener("input",fmtNum); fmtNum();
     const exp=ov.querySelector("#cExp");
     exp.addEventListener("input",()=>{ let v=exp.value.replace(/\D/g,"").slice(0,4); if(v.length>=3)v=v.slice(0,2)+"/"+v.slice(2); exp.value=v; });
     ov.querySelector("#cCvv").addEventListener("input",e=>{ e.target.value=e.target.value.replace(/\D/g,"").slice(0,4); });
-    ov.querySelector("#cSave").addEventListener("click",()=>saveCard(ov,close));
+    ov.querySelector("#cSave").addEventListener("click",()=>saveCard(ov,close,existing,keyIn));
+    const del=ov.querySelector("#cDelete");
+    if(del) del.addEventListener("click",()=>deleteCard(existing,close));
   }
 
-  async function saveCard(ov,close){
+  async function saveCard(ov,close,existing,keyIn){
     const name=ov.querySelector("#cName").value.trim();
     const number=ov.querySelector("#cNum").value.trim();
     const expiry=ov.querySelector("#cExp").value.trim();
@@ -824,7 +834,7 @@
     const notes=ov.querySelector("#cNotes").value.trim();
     if(!name){ toast("Give the card a name"); return; }
     if(!number && !cvv && !notes){ toast("Add the card number"); return; }
-    let key=sessionCardKey;
+    let key=keyIn||sessionCardKey;
     if(!key){
       key = cardVaultExists() ? await askCardPasswordModal("enter") : await askCardPasswordModal("create");
       if(!key) return;            // cancelled
@@ -834,10 +844,34 @@
     try{ enc=await aesEncrypt(key,{number,expiry,cvv,notes}); }
     catch(e){ toast("Could not encrypt — try again"); return; }
     const now=Date.now();
-    const rec={id:"c_"+now+"_"+Math.random().toString(36).slice(2,7),name,network:detectNetwork(number),iv:enc.iv,ct:enc.ct,createdAt:now,updatedAt:now};
+    const rec = existing
+      ? {id:existing.id,name,network:detectNetwork(number),iv:enc.iv,ct:enc.ct,createdAt:existing.createdAt||now,updatedAt:now}
+      : {id:"c_"+now+"_"+Math.random().toString(36).slice(2,7),name,network:detectNetwork(number),iv:enc.iv,ct:enc.ct,createdAt:now,updatedAt:now};
     try{ await cardPut(rec); }catch(e){ toast("Could not save card"); return; }
-    cards.push(rec);
-    close(); renderCards(); toast("Card saved 🔒");
+    const i=cards.findIndex(c=>c.id===rec.id); if(i>=0)cards[i]=rec; else cards.push(rec);
+    close(); renderCards(); toast(existing?"Card updated 🔒":"Card saved 🔒");
+  }
+
+  function deleteCard(card, formClose){
+    const ov=el("div","overlay");
+    ov.innerHTML=`<div class="sheet" style="max-width:420px">
+      <div class="sheet-body" style="padding-top:22px">
+        <h2 style="margin:0 0 8px;font-size:19px">Delete this card?</h2>
+        <p class="hint" style="margin-top:0">“${esc(card.name)}” and its encrypted details will be permanently removed from this phone. This cannot be undone.</p>
+        <button class="btn danger" id="delYes" style="margin-top:16px">Delete card</button>
+        <button class="btn secondary" id="delNo" style="margin-top:10px">Cancel</button>
+      </div></div>`;
+    document.body.appendChild(ov);
+    const close=pushLayer(()=>ov.remove());
+    ov.addEventListener("click",e=>{if(e.target===ov)close();});
+    ov.querySelector("#delNo").addEventListener("click",close);
+    ov.querySelector("#delYes").addEventListener("click",async()=>{
+      try{ await cardDel(card.id); }catch(e){ toast("Could not delete"); return; }
+      cards=cards.filter(c=>c.id!==card.id);
+      close();                        // close confirm
+      if(formClose) formClose();      // close the edit form if open
+      renderCards(); toast("Card deleted");
+    });
   }
 
   // Password modal for creating the vault or entering the card password. Resolves to a CryptoKey or null.
@@ -919,7 +953,10 @@
         </div>
         <div class="revealactions" id="revActions" style="display:none;flex-direction:column;gap:12px">
           <div id="revNote" style="color:#fff;font-size:13px;opacity:.92;text-align:center;max-width:360px;line-height:1.5"></div>
-          <button class="btn ghost" id="revClose">Done</button>
+          <div style="display:flex;gap:10px;justify-content:center">
+            <button class="btn ghost" id="revEdit">Edit</button>
+            <button class="btn ghost" id="revClose">Done</button>
+          </div>
         </div>
       </div>`;
     document.body.appendChild(ov);
@@ -942,6 +979,9 @@
       ov.querySelector("#revActions").style.display="flex";
       ov.querySelectorAll(".cp").forEach(b=>b.addEventListener("click",ev=>{ ev.stopPropagation();
         try{ (navigator.clipboard&&navigator.clipboard.writeText(b.dataset.copy)); toast("Copied"); }catch(e){ toast("Copy not available"); } }));
+      // Edit uses the already-unlocked key + decrypted data, so no second password prompt.
+      const editBtn=ov.querySelector("#revEdit");
+      if(editBtn) editBtn.onclick=()=>{ close(true); openCardForm(card, d, key, true); };
       clearTimeout(ov._t); ov._t=setTimeout(()=>{ try{close();}catch(e){} }, 45000); // auto-lock
     };
     ov.querySelector("#revGo").addEventListener("click",go);
