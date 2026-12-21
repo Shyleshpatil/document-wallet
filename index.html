@@ -333,9 +333,11 @@
   .revealpad p{margin:0 0 11px;font-size:13px;color:var(--muted);text-align:center}
   .revealpad .pwrow{display:flex;gap:9px}
   .revealpad .keypad{width:-moz-fit-content;width:fit-content;margin:0 auto}
-  .keypad.compact{grid-template-columns:repeat(3,60px);gap:9px}
+  .keypad.compact{grid-template-columns:repeat(3,60px);gap:9px;width:-moz-fit-content;width:fit-content;margin-left:auto;margin-right:auto}
   .keypad.compact button{height:60px;font-size:22px}
   .keypad.compact span{height:60px}
+  .linkbtn{background:none;color:var(--brand);font-weight:650;font-size:14px;padding:6px 10px;border-radius:8px}
+  .linkbtn:active{background:var(--surface-2)}
   .revealpad input{flex:1;border:1px solid var(--line);background:var(--surface-2);color:var(--text);
     border-radius:12px;padding:12px 14px;font-size:16px;outline:none}
   .revealpad input.err,.sheet input.err{border-color:var(--danger);animation:shake .4s}
@@ -840,7 +842,12 @@
     if(!number && !cvv && !notes){ toast("Add the card number"); return; }
     let key=keyIn||sessionCardKey;
     if(!key){
-      key = cardVaultExists() ? await askCardPin("enter") : await askCardPin("create");
+      if(cardVaultExists() && cards.length>0){
+        key = await cardVaultDialog("enter");          // existing cards -> unlock (with recovery option)
+      } else {
+        if(cardVaultExists()){ settings.cardVault=null; saveSettings(); }  // orphan vault (no cards) -> start fresh
+        key = await cardVaultDialog("create");
+      }
       if(!key) return;            // cancelled
       sessionCardKey=key;
     }
@@ -878,31 +885,127 @@
     });
   }
 
-  // PIN flow for creating the vault or entering the card PIN. Resolves to a CryptoKey or null (cancelled).
-  function askCardPin(mode){
+  const DEL_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><path d="M18 9l-6 6M12 9l6 6"/></svg>';
+
+  // Single-overlay card-vault dialog: create / enter / recover. Resolves to a CryptoKey or null.
+  // All steps swap content inside ONE overlay (one history layer), so there are no nested-layer races.
+  function cardVaultDialog(mode){
     return new Promise(resolve=>{
+      const ov=el("div","overlay");
+      document.body.appendChild(ov);
+      const close=pushLayer(()=>ov.remove());
       let settled=false;
-      const finish=(v)=>{ if(!settled){ settled=true; resolve(v); } };
-      const hookCancel=(lock)=>{ const c=lock.querySelector('[data-k="cancel"]'); if(c) c.addEventListener("click",()=>finish(null)); };
-      if(mode==="create"){
-        const l1=showPinPad("Create a card PIN","This PIN encrypts your cards — remember it",async(pin1)=>{
-          const l2=showPinPad("Confirm card PIN","Enter the same 4-digit PIN again",async(pin2)=>{
-            if(pin1!==pin2){ return false; }                 // shake + retry
-            let key; try{ key=await createCardVault(pin1); }catch(e){ return false; }
-            finish(key); return true;
-          });
-          hookCancel(l2);
-          return true;                                        // close the first pad
+      const finish=(v)=>{ if(settled)return; settled=true; close(); resolve(v); };
+      const keypadHTML=`<div class="keypad compact" style="margin:0 auto">
+        ${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join("")}
+        <button class="fn" data-k="cancel">Cancel</button>
+        <button data-k="0">0</button>
+        <button class="fn" data-k="del">${DEL_SVG}</button></div>`;
+
+    function pinStep(o){
+      ov.innerHTML=`<div class="sheet" style="max-width:360px"><div class="sheet-body" style="text-align:center;padding-top:24px">
+        <h2 style="margin:0 0 4px;font-size:19px">${esc(o.title)}</h2>
+        <p class="hint" style="margin:0 auto 16px;max-width:290px">${o.sub||""}</p>
+        <div class="pindots" id="dlgDots" style="justify-content:center;margin-bottom:18px">${[0,1,2,3].map(()=>'<div class="pd"></div>').join("")}</div>
+        ${keypadHTML}
+        ${o.withForgot?`<button class="linkbtn" id="dlgForgot" style="margin-top:14px">Forgot PIN?</button>`:""}
+      </div></div>`;
+      let entry="", busy=false;
+      const dots=ov.querySelectorAll("#dlgDots .pd"), dw=ov.querySelector("#dlgDots");
+      const paint=()=>dots.forEach((d,i)=>d.classList.toggle("fill",i<entry.length));
+      const shake=()=>{ dw.classList.add("err"); setTimeout(()=>{entry="";paint();dw.classList.remove("err");busy=false;},450); };
+      ov.querySelectorAll(".keypad button").forEach(b=>b.addEventListener("click",()=>{
+        if(busy)return; const k=b.dataset.k;
+        if(k==="cancel"){ finish(null); return; }
+        if(k==="del"){ entry=entry.slice(0,-1); paint(); return; }
+        if(entry.length>=4) return;
+        entry+=k; paint();
+        if(entry.length===4){ busy=true; const pin=entry; setTimeout(()=>o.onPin(pin,shake),110); }
+      }));
+      const f=ov.querySelector("#dlgForgot"); if(f) f.addEventListener("click",o.onForgot);
+    }
+
+    // create: choose PIN, confirm it, create the vault, then cb(newKey)
+    function createStep(cb){
+      let first=null;
+      const ask=()=> pinStep({title:"Create a card PIN", sub:"This PIN encrypts your cards — remember it. If you forget it, your cards can't be recovered.", onPin:(pin)=>{ first=pin; confirm(); }});
+      const confirm=()=> pinStep({title:"Confirm card PIN", sub:"Enter the same 4-digit PIN again.", onPin:async(pin,shake)=>{ if(pin!==first){ shake(); return; } let key; try{ key=await createCardVault(first); }catch(e){ shake(); return; } await cb(key); }});
+      ask();
+    }
+
+    function enterStep(){
+      pinStep({title:"Enter card PIN", sub:"Unlock your cards", withForgot:true,
+        onPin:async(pin,shake)=>{ const key=await unlockCardKey(pin); if(!key){ shake(); return; } finish(key); },
+        onForgot:()=> (cards.length ? chooseStep() : (function(){ settings.cardVault=null; saveSettings(); createStep(k=>{ sessionCardKey=k; finish(k); }); })()) });
+    }
+
+    function chooseStep(){
+      ov.innerHTML=`<div class="sheet" style="max-width:420px"><div class="sheet-head">
+        <button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+        <h2>Can't unlock your cards?</h2></div>
+        <div class="sheet-body">
+          <p class="hint" style="margin-top:0">This version locks cards with a 4-digit PIN, but you set them up with a password before. ${cards.length?`You have <b>${cards.length}</b> saved card${cards.length===1?"":"s"}.`:""}</p>
+          <button class="btn" id="cOld">I remember my old password</button>
+          <button class="btn danger" id="cReset" style="margin-top:10px">Reset &amp; delete ${cards.length} card${cards.length===1?"":"s"}</button>
+          <button class="btn secondary" id="cBack" style="margin-top:10px">Back</button>
+        </div></div>`;
+      ov.querySelector("[data-close]").addEventListener("click",()=>finish(null));
+      ov.querySelector("#cBack").addEventListener("click",()=> mode==="enter"? enterStep() : finish(null));
+      ov.querySelector("#cOld").addEventListener("click",oldPassStep);
+      ov.querySelector("#cReset").addEventListener("click",resetConfirmStep);
+    }
+
+    function oldPassStep(){
+      ov.innerHTML=`<div class="sheet" style="max-width:420px"><div class="sheet-head">
+        <button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+        <h2>Enter your old password</h2></div>
+        <div class="sheet-body">
+          <p class="hint" style="margin-top:0">This unlocks your existing cards so they can move to a new PIN. Nothing is lost.</p>
+          <input id="oldPw" type="password" autocomplete="off" style="width:100%;margin-top:8px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);border-radius:12px;padding:12px 14px;font-size:16px;outline:none">
+          <div id="oldErr" style="color:var(--danger);font-size:13px;min-height:18px;margin:6px 0"></div>
+          <button class="btn" id="oldGo">Unlock &amp; keep my cards</button>
+          <button class="btn secondary" id="oldBack" style="margin-top:10px">Back</button>
+        </div></div>`;
+      const inp=ov.querySelector("#oldPw"), err=ov.querySelector("#oldErr");
+      ov.querySelector("[data-close]").addEventListener("click",()=>finish(null));
+      ov.querySelector("#oldBack").addEventListener("click",chooseStep);
+      const go=async()=>{
+        const oldKey=await unlockCardKey(inp.value);
+        if(!oldKey){ err.textContent="That password didn't match."; inp.classList.add("err"); setTimeout(()=>inp.classList.remove("err"),420); return; }
+        let decoded=[];
+        try{ for(const c of cards) decoded.push({c, d:await aesDecrypt(oldKey,c.iv,c.ct)}); }
+        catch(e){ err.textContent="Could not read your old cards."; return; }
+        createStep(async(newKey)=>{
+          try{ for(const {c,d} of decoded){ const enc=await aesEncrypt(newKey,d); c.iv=enc.iv; c.ct=enc.ct; c.updatedAt=Date.now(); await cardPut(c); } }
+          catch(e){ toast("Migration failed"); finish(null); return; }
+          sessionCardKey=newKey; renderCards(); toast("Done — your cards now use the new PIN");
+          finish(newKey);
         });
-        hookCancel(l1);
-      } else {
-        const l=showPinPad("Enter card PIN","Unlock your cards",async(pin)=>{
-          const key=await unlockCardKey(pin);
-          if(!key) return false;                              // shake + retry
-          finish(key); return true;
-        });
-        hookCancel(l);
-      }
+      };
+      ov.querySelector("#oldGo").addEventListener("click",go);
+      inp.addEventListener("keydown",e=>{ if(e.key==="Enter") go(); });
+      setTimeout(()=>{ try{inp.focus();}catch(e){} },60);
+    }
+
+    function resetConfirmStep(){
+      ov.innerHTML=`<div class="sheet" style="max-width:420px"><div class="sheet-body" style="padding-top:22px">
+        <h2 style="margin:0 0 8px;font-size:19px">Delete ${cards.length} card${cards.length===1?"":"s"}?</h2>
+        <p class="hint" style="margin-top:0">Your saved cards were locked with your old password and can't be opened here. They'll be permanently deleted and you'll set a new PIN. This can't be undone.</p>
+        <button class="btn danger" id="rzYes" style="margin-top:16px">Delete and set a new PIN</button>
+        <button class="btn secondary" id="rzNo" style="margin-top:10px">Back</button>
+      </div></div>`;
+      ov.querySelector("#rzNo").addEventListener("click",chooseStep);
+      ov.querySelector("#rzYes").addEventListener("click",async()=>{
+        try{ for(const c of cards.slice()) await cardDel(c.id); }catch(e){}
+        cards=[]; settings.cardVault=null; saveSettings(); sessionCardKey=null; renderCards();
+        createStep(newKey=>{ sessionCardKey=newKey; finish(newKey); });
+      });
+    }
+
+      ov.addEventListener("click",e=>{ if(e.target===ov) finish(null); });
+      if(mode==="create"){ createStep(key=>finish(key)); }
+      else if(mode==="recover"){ cards.length ? chooseStep() : (function(){ settings.cardVault=null; saveSettings(); createStep(k=>{ sessionCardKey=k; finish(k); }); })(); }
+      else { enterStep(); }
     });
   }
 
@@ -939,6 +1042,7 @@
             <button data-k="0">0</button>
             <button class="fn" data-k="del"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><path d="M18 9l-6 6M12 9l6 6"/></svg></button>
           </div>
+          <div style="text-align:center"><button class="linkbtn" id="revForgot" style="margin-top:12px">Forgot PIN?</button></div>
         </div>
         <div class="revealactions" id="revActions" style="display:none;flex-direction:column;gap:12px">
           <div id="revNote" style="color:#fff;font-size:13px;opacity:.92;text-align:center;max-width:360px;line-height:1.5"></div>
@@ -985,6 +1089,12 @@
       entry+=k; paint();
       if(entry.length===4){ setTimeout(()=>{ if(!busy) reveal(); },110); }
     }));
+    const revForgot=ov.querySelector("#revForgot");
+    if(revForgot) revForgot.addEventListener("click",async()=>{
+      close(true);                                   // leave this card's reveal
+      const key=await cardVaultDialog("recover");    // recover with old password, or reset
+      if(key) toast("Card PIN ready — tap your card to view it");
+    });
     ov.querySelector("#revClose").addEventListener("click",()=>close());
   }
 
