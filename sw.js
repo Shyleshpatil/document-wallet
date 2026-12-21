@@ -1,5 +1,5 @@
 /* My Document Wallet - offline service worker */
-const CACHE = "wallet-v7";
+const CACHE = "wallet-v8";
 const ASSETS = [
   "./",
   "./index.html",
@@ -17,11 +17,31 @@ self.addEventListener("install", (e) => {
 });
 
 self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    const old = keys.filter((k) => k !== CACHE && k.indexOf("wallet-") === 0);
+    await Promise.all(old.map((k) => caches.delete(k)));
+    await self.clients.claim();
+    // This was an update (an older cache existed), not a first install. If the app
+    // isn't on screen, drop a note in the notification bar so the user knows. When it
+    // IS on screen the page reloads into the new version and shows the "What's new" box.
+    if (old.length) {
+      try {
+        const clientsArr = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+        const visible = clientsArr.some((c) => c.visibilityState === "visible");
+        if (!visible && self.registration.showNotification) {
+          await self.registration.showNotification("Document Wallet updated", {
+            body: "Open the app to see what's new.",
+            tag: "app-update",
+            renotify: false,
+            icon: "icon-192.png",
+            badge: "icon-192.png",
+            data: { update: true }
+          });
+        }
+      } catch (e) {}
+    }
+  })());
 });
 
 self.addEventListener("fetch", (e) => {
