@@ -547,6 +547,14 @@
   @keyframes cardrise{0%{transform:translateY(48px) scale(.85) rotateX(10deg);opacity:0}
     60%{transform:translateY(-7px) scale(1.03) rotateX(0);opacity:1}
     100%{transform:translateY(0) scale(1)}}
+  /* Closing: flip back to the front, then shrink/fly back into its row in the list */
+  .cardreveal.closing{animation:cardrevealout .95s var(--ease) both;pointer-events:none}
+  @keyframes cardrevealout{0%,55%{opacity:1}100%{opacity:0}}
+  .flipwrap.closing{animation:cardshrink .5s cubic-bezier(.55,-.1,.35,1) .5s both;will-change:transform,opacity}
+  @keyframes cardshrink{0%{transform:translate(0,0) scale(1);opacity:1}
+    100%{transform:translate(var(--close-x,0px),var(--close-y,64px)) scale(var(--close-scale,.8));opacity:0}}
+  .cardreveal.closing .revealactions,.cardreveal.closing .revealpad{animation:actionsout .3s var(--ease) both}
+  @keyframes actionsout{to{opacity:0;transform:translateY(10px) scale(.97)}}
 
   /* ---------- Small screens / desktop polish ---------- */
   @media(max-width:380px){
@@ -1326,7 +1334,30 @@
     document.body.appendChild(ov);
     const close=pushLayer(()=>{ clearTimeout(ov._t); ov.remove(); });
     const inner=ov.querySelector(".flipinner");
-    ov.addEventListener("click",e=>{ if(e.target===ov) close(); });
+    // Reverse of the opening: flip back to the front face, then shrink and fly
+    // back into this card's row in the list before the overlay is removed.
+    let closing=false;
+    const closeAnimated=()=>{
+      if(closing) return;
+      const reduce=window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if(reduce || !inner.classList.contains("flipped")){ close(); return; }
+      closing=true; clearTimeout(ov._t);
+      const wrap=ov.querySelector(".flipwrap");
+      try{
+        const row=document.querySelector('.cardrow[data-id="'+(window.CSS&&CSS.escape?CSS.escape(id):id)+'"]');
+        if(row){
+          const r=row.getBoundingClientRect(), w=wrap.getBoundingClientRect();
+          wrap.style.setProperty("--close-x", ((r.left+r.width/2)-(w.left+w.width/2))+"px");
+          wrap.style.setProperty("--close-y", ((r.top+r.height/2)-(w.top+w.height/2))+"px");
+          wrap.style.setProperty("--close-scale", Math.max(.25, Math.min(.9, r.width/w.width)).toFixed(3));
+        }
+      }catch(e){}
+      wrap.classList.remove("enter"); wrap.classList.add("closing");
+      ov.classList.add("closing");
+      inner.classList.remove("flipped");
+      setTimeout(()=>{ try{close();}catch(e){} }, 980);
+    };
+    ov.addEventListener("click",e=>{ if(e.target===ov) closeAnimated(); });
     const dots=ov.querySelectorAll("#revDots .pd"); const dotsWrap=ov.querySelector("#revDots");
     let entry="", busy=false;
     const paint=()=>dots.forEach((dd,i)=>dd.classList.toggle("fill",i<entry.length));
@@ -1350,7 +1381,7 @@
       // Edit uses the already-unlocked key + decrypted data, so no second password prompt.
       const editBtn=ov.querySelector("#revEdit");
       if(editBtn) editBtn.onclick=()=>{ close(true); openCardForm(card, d, key, true); };
-      clearTimeout(ov._t); ov._t=setTimeout(()=>{ try{close();}catch(e){} }, 45000); // auto-lock
+      clearTimeout(ov._t); ov._t=setTimeout(()=>{ try{closeAnimated();}catch(e){} }, 45000); // auto-lock
     };
     ov.querySelectorAll("#revKeys button").forEach(b=>b.addEventListener("click",()=>{
       if(busy) return;
@@ -1366,7 +1397,7 @@
       const key=await cardVaultDialog("recover");    // recover with old password, or reset
       if(key) toast("Card PIN ready — tap your card to view it");
     });
-    ov.querySelector("#revClose").addEventListener("click",()=>close());
+    ov.querySelector("#revClose").addEventListener("click",()=>closeAnimated());
   }
 
   /* ============ Add / Edit sheet ============ */
