@@ -728,6 +728,16 @@
     transition:height .24s var(--ease),opacity .2s var(--ease),transform .24s var(--ease),
       margin .24s var(--ease),padding .24s var(--ease) !important}
 
+  /* ---------- Placeholder capitalisation (2026-12-26) ----------
+     Placeholders start with a capital; native date segments render DD/MM/YYYY. */
+  input[type="date"]{text-transform:uppercase}
+  input[type="date"]::-webkit-datetime-edit,
+  input[type="date"]::-webkit-datetime-edit-fields-wrapper,
+  input[type="date"]::-webkit-datetime-edit-text,
+  input[type="date"]::-webkit-datetime-edit-day-field,
+  input[type="date"]::-webkit-datetime-edit-month-field,
+  input[type="date"]::-webkit-datetime-edit-year-field{text-transform:uppercase}
+
   /* ---------- Reduced motion ---------- */
   @media(prefers-reduced-motion:reduce){
     *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;
@@ -1342,13 +1352,13 @@
         <h2>${isEdit?"Edit card":"New card"}</h2>
       </div>
       <div class="sheet-body">
-        <div class="field"><label>Card name</label><input id="cName" type="text" placeholder="e.g. AIB Visa Debit" value="${esc(isEdit?existing.name:"")}"></div>
+        <div class="field"><label>Card name</label><input id="cName" type="text" placeholder="E.g. AIB Visa Debit" value="${esc(isEdit?existing.name:"")}"></div>
         <div class="field"><label>Card number</label><input id="cNum" type="text" inputmode="numeric" autocomplete="off" placeholder="1234 5678 9012 3456" value="${esc(d.number||"")}"></div>
         <div class="field" style="display:flex;gap:12px">
           <div style="flex:1"><label>Expiry (MM/YY)</label><input id="cExp" type="text" inputmode="numeric" placeholder="MM/YY" maxlength="5" value="${esc(d.expiry||"")}"></div>
           <div style="flex:1"><label>CVV</label><input id="cCvv" type="text" inputmode="numeric" autocomplete="off" placeholder="•••" maxlength="4" value="${esc(d.cvv||"")}"></div>
         </div>
-        <div class="field"><label>Notes (optional)</label><textarea id="cNotes" placeholder="e.g. bank helpline, PIN hint…">${esc(d.notes||"")}</textarea></div>
+        <div class="field"><label>Notes (optional)</label><textarea id="cNotes" placeholder="E.g. Bank helpline, PIN hint…">${esc(d.notes||"")}</textarea></div>
         <button class="btn" id="cSave">${isEdit?"Save changes":"Save card"}</button>
         ${isEdit?`<button class="btn danger" id="cDelete" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>Delete card</button>`:""}
         <p class="hint">🔒 The number, expiry, CVV and notes are encrypted on this phone. Only the card name and last 4 digits show in the list, so you can tell cards apart before unlocking.${(cardVaultExists()||isEdit)?"":" You'll set a 4-digit card PIN when you save your first card."}</p>
@@ -1694,9 +1704,9 @@
           <div class="pages" id="draftPages"></div>
         </div>
         <div class="field"><label>Document type</label><div class="typegrid">${typeOpts}</div></div>
-        <div class="field"><label>Title / name</label><input type="text" id="fTitle" placeholder="e.g. Driving Licence (front & back)" value="${esc(draft.title)}"></div>
+        <div class="field"><label>Title / name</label><input type="text" id="fTitle" placeholder="E.g. Driving Licence (front & back)" value="${esc(draft.title)}"></div>
         <div class="field"><label>Expiry date (optional)</label><input type="date" id="fExpiry" value="${esc(draft.expiry)}"></div>
-        <div class="field"><label>Notes (optional)</label><textarea id="fNotes" placeholder="e.g. licence number, policy number…">${esc(draft.notes)}</textarea></div>
+        <div class="field"><label>Notes (optional)</label><textarea id="fNotes" placeholder="E.g. Licence number, policy number…">${esc(draft.notes)}</textarea></div>
         <button class="btn" id="fSave">${isEdit?"Save changes":"Save document"}</button>
         ${isEdit?`<button class="btn danger" id="fDelete" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>Delete document</button>`:""}
         <p class="hint">After taking a photo you'll crop it to the card. Tap any added page to re-crop. Photos are stored only on this phone — nothing is uploaded.</p>
@@ -1708,7 +1718,7 @@
     ov.querySelector("[data-close]").addEventListener("click",close);
     ov.querySelectorAll(".typeopt").forEach(b=>b.addEventListener("click",()=>{
       draft.type=b.dataset.t; ov.querySelectorAll(".typeopt").forEach(x=>x.classList.remove("sel")); b.classList.add("sel");
-      const ti=ov.querySelector("#fTitle"); if(!ti.value) ti.placeholder="e.g. "+typeById(draft.type).name;
+      const ti=ov.querySelector("#fTitle"); if(!ti.value) ti.placeholder="E.g. "+typeById(draft.type).name;
     }));
     ov.querySelector("[data-cam]").addEventListener("click",()=>triggerFile("#fileCam"));
     ov.querySelector("[data-gal]").addEventListener("click",()=>triggerFile("#fileGal"));
