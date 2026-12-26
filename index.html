@@ -701,6 +701,26 @@
   /* Freeze element transitions while wiping so the reveal stays crisp */
   html.theme-wipe *,html.theme-wipe *::before,html.theme-wipe *::after{transition:none !important}
 
+  /* ---------- Hold-to-confirm / button-to-progress / delete collapse (2026-12-26) ----------
+     Animation-only JS helpers drive these; delete/save logic unchanged.
+     A quick tap never confirms: the fill must complete while held. */
+  .hold-btn,.btn-progress{position:relative;overflow:hidden;isolation:isolate;
+    touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .hold-fill,.prog-fill{position:absolute;inset:0;transform:scaleX(0);transform-origin:0 50%;
+    pointer-events:none;z-index:0}
+  .hold-fill{background:var(--danger)}
+  .prog-fill{background:color-mix(in srgb,#fff 28%,transparent)}
+  .hold-label,.prog-label{position:relative;z-index:1;display:inline-flex;align-items:center;gap:8px}
+  .hold-btn.holding{color:#fff}
+  .hold-hint{text-align:center;color:var(--muted);font-size:12.5px;margin-top:8px}
+  .btn-progress .prog-fill{transition:transform .6s var(--ease)}
+  .btn-progress.working .prog-fill{transform:scaleX(.85)}
+  .btn-progress.done .prog-fill{transform:scaleX(1);transition-duration:.16s}
+  .btn-progress.done .prog-label{animation:checkpulse .4s var(--ease) both}
+  .collapsing{overflow:hidden !important;pointer-events:none;
+    transition:height .24s var(--ease),opacity .2s var(--ease),transform .24s var(--ease),
+      margin .24s var(--ease),padding .24s var(--ease) !important}
+
   /* ---------- Reduced motion ---------- */
   @media(prefers-reduced-motion:reduce){
     *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;
@@ -769,6 +789,90 @@
   const esc = s => (s||"").replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   let toastT;
   function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove("show"),2200); }
+
+  /* ============ High-craft motion helpers (animation only) ============
+     Hold-to-confirm, button-to-progress and delete-collapse. These only
+     animate and gate the tap; the underlying save/delete logic, storage
+     and encryption are untouched. */
+  const reduceMotion=()=>!!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+  // Press-and-hold to confirm a destructive action. The fill must complete
+  // (~900ms) while held; releasing early drains it back and nothing happens.
+  // A quick tap / click / Enter press never confirms.
+  function holdToConfirm(btn,onConfirm){
+    if(!btn) return;
+    const HOLD_MS=900;
+    btn.classList.add("hold-btn");
+    btn.innerHTML='<span class="hold-fill"></span><span class="hold-label">'+btn.innerHTML+'</span>';
+    const fill=btn.querySelector(".hold-fill");
+    const hint=el("div","hold-hint","Press and hold to confirm — release to cancel");
+    if(btn.parentNode) btn.parentNode.insertBefore(hint,btn.nextSibling);
+    btn.setAttribute("aria-label",(btn.textContent||"Confirm").trim()+" (press and hold to confirm)");
+    let raf=0,start=0,holding=false,done=false;
+    const setFill=p=>{ fill.style.transform="scaleX("+Math.max(0,Math.min(1,p))+")"; };
+    const drain=()=>{ // release early: fill drains back, no action
+      if(done||!holding) return; holding=false; cancelAnimationFrame(raf);
+      btn.classList.remove("holding");
+      const from=parseFloat(((fill.style.transform||"").match(/scaleX\(([\d.]+)\)/)||[])[1]||0);
+      const t0=performance.now(), dur=reduceMotion()?1:Math.max(80,220*from);
+      const step=t=>{ const p=from*(1-Math.min(1,(t-t0)/dur)); setFill(p);
+        if(p>0.001 && !holding && !done) raf=requestAnimationFrame(step); else setFill(0); };
+      raf=requestAnimationFrame(step);
+    };
+    const begin=e=>{
+      if(done||holding||btn.disabled) return;
+      if(e && e.type==="pointerdown" && e.button!==undefined && e.button!==0) return;
+      holding=true; cancelAnimationFrame(raf); btn.classList.add("holding");
+      try{ if(e&&e.pointerId!==undefined) btn.setPointerCapture(e.pointerId); }catch(err){}
+      start=performance.now();
+      const step=t=>{ if(!holding||done) return;
+        const p=(t-start)/HOLD_MS; setFill(p);
+        if(p>=1){ done=true; holding=false; setFill(1); btn.disabled=true; onConfirm(); return; }
+        raf=requestAnimationFrame(step); };
+      raf=requestAnimationFrame(step);
+    };
+    btn.addEventListener("pointerdown",begin);
+    ["pointerup","pointercancel","pointerleave","blur"].forEach(ev=>btn.addEventListener(ev,drain));
+    btn.addEventListener("keydown",e=>{ if((e.key==="Enter"||e.key===" ")&&!e.repeat){ e.preventDefault(); begin(e); } });
+    btn.addEventListener("keyup",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); drain(); } });
+    btn.addEventListener("click",e=>{ e.preventDefault(); e.stopPropagation(); }); // tap alone never confirms
+    btn.addEventListener("contextmenu",e=>e.preventDefault());
+  }
+
+  // Button becomes its own progress bar while saving, then a checkmark,
+  // then the caller closes/restores. fail() restores the original button.
+  function progressButton(btn){
+    if(!btn) return {done:async()=>{},fail:()=>{}};
+    const original=btn.innerHTML;
+    btn.disabled=true; btn.classList.add("btn-progress");
+    btn.innerHTML='<span class="prog-fill"></span><span class="prog-label">Saving…</span>';
+    requestAnimationFrame(()=>btn.classList.add("working"));
+    let settled=false;
+    return {
+      done(label){ return new Promise(res=>{ if(settled)return res(); settled=true;
+        btn.classList.add("done");
+        btn.querySelector(".prog-label").innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M5 13l4 4L19 7"/></svg>'+esc(label||"Saved");
+        setTimeout(res,reduceMotion()?60:420); }); },
+      fail(){ if(settled)return; settled=true;
+        btn.classList.remove("btn-progress","working","done");
+        btn.innerHTML=original; btn.disabled=false; }
+    };
+  }
+
+  // Fold a deleted row/tile away, then run done() (which re-renders the list,
+  // closing the gap). No element / reduced motion: done() runs immediately.
+  function collapseAndRemove(node,done){
+    if(!node||reduceMotion()){ done(); return; }
+    try{
+      const h=node.getBoundingClientRect().height;
+      node.style.height=h+"px"; node.classList.add("collapsing");
+      void node.offsetHeight; // reflow so the transition runs
+      node.style.height="0px"; node.style.opacity="0"; node.style.transform="scale(.96)";
+      node.style.paddingTop="0px"; node.style.paddingBottom="0px";
+      node.style.marginTop="0px"; node.style.marginBottom="-16px"; // absorb list gap
+      setTimeout(done,260);
+    }catch(e){ done(); }
+  }
 
   /* ============ Back-button / history handling ============
      Each open panel (viewer, sheet, cropper, dialog) registers a "layer".
@@ -1179,13 +1283,30 @@
   }
   const copyIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
 
+  // Last 4 digits only, as plaintext metadata (like name/network) so the list
+  // can tell cards apart before opening one. The full number stays encrypted.
+  // "" means the card has no number; undefined means not yet backfilled.
+  const last4Of=num=>{ const d=(num||"").replace(/\D/g,""); return d.length>=4?d.slice(-4):""; };
+  const maskFor=c=> c.last4 ? "•••• "+esc(c.last4) : (c.last4==="" ? "" : "•••• •••• •••• ••••");
+  // Existing cards: fill in last4 the next time the vault is legitimately
+  // unlocked (card PIN entered), decrypting in memory only for those 4 digits.
+  async function backfillLast4(key){
+    let changed=false;
+    for(const c of cards){
+      if(c.last4!==undefined) continue;
+      try{ const d=await aesDecrypt(key,c.iv,c.ct); c.last4=last4Of(d.number); await cardPut(c); changed=true; }catch(e){}
+    }
+    if(changed) renderCards();
+  }
+
   function renderCards(){
     const sec=$("#cardsSection"); if(!sec) return;
     const rows = cards.slice().sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).map(c=>{
       const net=c.network||"other";
+      const mask=maskFor(c);
       return `<button class="cardrow" data-id="${c.id}" style="background:${gradFor(net)}">
         <span class="chip"></span>
-        <span class="cr-main"><span class="cr-name">${esc(c.name)}</span><span class="cr-mask">•••• •••• •••• ••••</span></span>
+        <span class="cr-main"><span class="cr-name">${esc(c.name)}</span>${mask?`<span class="cr-mask">${mask}</span>`:""}</span>
         <span class="cr-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Tap to view</span>
       </button>`;
     }).join("");
@@ -1223,7 +1344,7 @@
         <div class="field"><label>Notes (optional)</label><textarea id="cNotes" placeholder="e.g. bank helpline, PIN hint…">${esc(d.notes||"")}</textarea></div>
         <button class="btn" id="cSave">${isEdit?"Save changes":"Save card"}</button>
         ${isEdit?`<button class="btn danger" id="cDelete" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>Delete card</button>`:""}
-        <p class="hint">🔒 The number, expiry, CVV and notes are encrypted on this phone. Only the card name shows until you unlock it.${(cardVaultExists()||isEdit)?"":" You'll set a 4-digit card PIN when you save your first card."}</p>
+        <p class="hint">🔒 The number, expiry, CVV and notes are encrypted on this phone. Only the card name and last 4 digits show in the list, so you can tell cards apart before unlocking.${(cardVaultExists()||isEdit)?"":" You'll set a 4-digit card PIN when you save your first card."}</p>
       </div></div>`;
     document.body.appendChild(ov);
     const close=pushLayer(()=>ov.remove(), reuse);
@@ -1241,6 +1362,8 @@
   }
 
   async function saveCard(ov,close,existing,keyIn){
+    const saveBtn=ov.querySelector("#cSave");
+    if(saveBtn.disabled) return;
     const name=ov.querySelector("#cName").value.trim();
     const number=ov.querySelector("#cNum").value.trim();
     const expiry=ov.querySelector("#cExp").value.trim();
@@ -1259,16 +1382,19 @@
       if(!key) return;            // cancelled
       sessionCardKey=key;
     }
+    const prog=progressButton(saveBtn);   // button becomes the progress bar
     let enc;
     try{ enc=await aesEncrypt(key,{number,expiry,cvv,notes}); }
-    catch(e){ toast("Could not encrypt — try again"); return; }
+    catch(e){ prog.fail(); toast("Could not encrypt — try again"); return; }
     const now=Date.now();
     const rec = existing
-      ? {id:existing.id,name,network:detectNetwork(number),iv:enc.iv,ct:enc.ct,createdAt:existing.createdAt||now,updatedAt:now}
-      : {id:"c_"+now+"_"+Math.random().toString(36).slice(2,7),name,network:detectNetwork(number),iv:enc.iv,ct:enc.ct,createdAt:now,updatedAt:now};
-    try{ await cardPut(rec); }catch(e){ toast("Could not save card"); return; }
+      ? {id:existing.id,name,network:detectNetwork(number),last4:last4Of(number),iv:enc.iv,ct:enc.ct,createdAt:existing.createdAt||now,updatedAt:now}
+      : {id:"c_"+now+"_"+Math.random().toString(36).slice(2,7),name,network:detectNetwork(number),last4:last4Of(number),iv:enc.iv,ct:enc.ct,createdAt:now,updatedAt:now};
+    try{ await cardPut(rec); }catch(e){ prog.fail(); toast("Could not save card"); return; }
     const i=cards.findIndex(c=>c.id===rec.id); if(i>=0)cards[i]=rec; else cards.push(rec);
+    await prog.done(existing?"Updated":"Saved");   // checkmark + pulse, then back
     close(); renderCards(); toast(existing?"Card updated 🔒":"Card saved 🔒");
+    backfillLast4(key);   // vault is unlocked: fill in last4 for older cards too
   }
 
   function deleteCard(card, formClose){
@@ -1284,12 +1410,13 @@
     const close=pushLayer(()=>ov.remove());
     ov.addEventListener("click",e=>{if(e.target===ov)close();});
     ov.querySelector("#delNo").addEventListener("click",close);
-    ov.querySelector("#delYes").addEventListener("click",async()=>{
+    holdToConfirm(ov.querySelector("#delYes"),async()=>{
       try{ await cardDel(card.id); }catch(e){ toast("Could not delete"); return; }
       cards=cards.filter(c=>c.id!==card.id);
       close();                        // close confirm
       if(formClose) formClose();      // close the edit form if open
-      renderCards(); toast("Card deleted");
+      const row=document.querySelector('.cardrow[data-id="'+(window.CSS&&CSS.escape?CSS.escape(card.id):card.id)+'"]');
+      collapseAndRemove(row,()=>{ renderCards(); toast("Card deleted"); });
     });
   }
 
@@ -1384,7 +1511,7 @@
         try{ for(const c of cards) decoded.push({c, d:await aesDecrypt(oldKey,c.iv,c.ct)}); }
         catch(e){ err.textContent="Could not read your old cards."; return; }
         createStep(async(newKey)=>{
-          try{ for(const {c,d} of decoded){ const enc=await aesEncrypt(newKey,d); c.iv=enc.iv; c.ct=enc.ct; c.updatedAt=Date.now(); await cardPut(c); } }
+          try{ for(const {c,d} of decoded){ const enc=await aesEncrypt(newKey,d); c.iv=enc.iv; c.ct=enc.ct; c.last4=last4Of(d.number); c.updatedAt=Date.now(); await cardPut(c); } }
           catch(e){ toast("Migration failed"); finish(null); return; }
           sessionCardKey=newKey; renderCards(); toast("Done — your cards now use the new PIN");
           finish(newKey);
@@ -1403,7 +1530,7 @@
         <button class="btn secondary" id="rzNo" style="margin-top:10px">Back</button>
       </div></div>`;
       ov.querySelector("#rzNo").addEventListener("click",chooseStep);
-      ov.querySelector("#rzYes").addEventListener("click",async()=>{
+      holdToConfirm(ov.querySelector("#rzYes"),async()=>{
         try{ for(const c of cards.slice()) await cardDel(c.id); }catch(e){}
         cards=[]; settings.cardVault=null; saveSettings(); sessionCardKey=null; renderCards();
         createStep(newKey=>{ sessionCardKey=newKey; finish(newKey); });
@@ -1428,7 +1555,7 @@
           <div class="face front" style="background:${gradFor(net)}">
             <div class="fchip"></div>
             <div class="brand">${brandLabel(net)}</div>
-            <div class="fmask">•••• •••• •••• ••••</div>
+            <div class="fmask">${maskFor(card)||"•••• •••• •••• ••••"}</div>
             <div class="fname">${esc(card.name)}</div>
           </div>
           <div class="face back" style="background:${gradFor(net)}">
@@ -1496,6 +1623,7 @@
       const key=await unlockCardKey(entry);
       if(!key){ busy=false; wrongPin(); return; }
       let d; try{ d=await aesDecrypt(key,card.iv,card.ct); }catch(e){ busy=false; wrongPin(); return; }
+      backfillLast4(key);   // PIN entered: fill in last4 for the list (digits only)
       const num=d.number||"";
       const digits=num.replace(/\D/g,"");
       ov.querySelector("#bkNum").innerHTML = `<span>${esc(groupNumber(num,net)||"—")}</span>`+(digits?`<button class="cp" data-copy="${esc(digits)}" aria-label="Copy number">${copyIcon}</button>`:"");
@@ -1827,10 +1955,13 @@
   }
 
   async function saveDraft(ov,close){
+    const saveBtn=ov.querySelector("#fSave");
+    if(saveBtn.disabled) return;
     const title=ov.querySelector("#fTitle").value.trim();
     const notes=ov.querySelector("#fNotes").value.trim();
     const expiry=ov.querySelector("#fExpiry").value;
     if(!draft.pages.length){ toast("Add at least one photo"); return; }
+    const prog=progressButton(saveBtn);   // button becomes the progress bar
     const now=Date.now();
     const doc={
       id:draft.id||("d_"+now+"_"+Math.random().toString(36).slice(2,7)),
@@ -1839,8 +1970,9 @@
       createdAt:draft.id?(docs.find(d=>d.id===draft.id)?.createdAt||now):now, updatedAt:now
     };
     const isNew=!draft.id;
-    try{ await dbPut(doc); }catch(e){ toast("Could not save (storage full?)"); return; }
+    try{ await dbPut(doc); }catch(e){ prog.fail(); toast("Could not save (storage full?)"); return; }
     const idx=docs.findIndex(d=>d.id===doc.id); if(idx>=0)docs[idx]=doc; else docs.push(doc);
+    await prog.done("Saved");   // checkmark + pulse, then back
     close(); renderVault($("#search").value);
     if(isNew){ requestAnimationFrame(()=>requestAnimationFrame(()=>animateAdd(doc.id))); }
     else { toast("Saved"); }
@@ -1849,7 +1981,9 @@
   function deleteDoc(id,close){
     showConfirm("Delete this document?","This removes it from this phone permanently.","Delete",async()=>{
       try{ await dbDel(id);}catch(e){} docs=docs.filter(d=>d.id!==id);
-      if(close)close(); if(viewerDoc&&viewerDoc.id===id)closeViewer(); renderVault($("#search").value); toast("Deleted");
+      if(close)close(); if(viewerDoc&&viewerDoc.id===id)closeViewer();
+      const tile=main.querySelector('.card[data-id="'+(window.CSS&&CSS.escape?CSS.escape(id):id)+'"]');
+      collapseAndRemove(tile,()=>{ renderVault($("#search").value); toast("Deleted"); });
     });
   }
 
@@ -1866,7 +2000,7 @@
     const close=pushLayer(()=>ov.remove());
     ov.addEventListener("click",e=>{if(e.target===ov)close()});
     ov.querySelector("[data-no]").addEventListener("click",close);
-    ov.querySelector("[data-ok]").addEventListener("click",()=>{close();onOk();});
+    holdToConfirm(ov.querySelector("[data-ok]"),()=>{close();onOk();});
   }
 
   /* ============ Viewer with pinch-zoom ============ */
@@ -2227,7 +2361,7 @@
     // Cards are already encrypted at rest; include them as-is plus the vault config so the
     // same card password still opens them after a restore. (The password itself is never stored.)
     if(cards.length){
-      out.cards=cards.map(c=>({id:c.id,name:c.name,network:c.network,iv:c.iv,ct:c.ct,createdAt:c.createdAt,updatedAt:c.updatedAt}));
+      out.cards=cards.map(c=>({id:c.id,name:c.name,network:c.network,last4:c.last4,iv:c.iv,ct:c.ct,createdAt:c.createdAt,updatedAt:c.updatedAt}));
       out.cardVault=settings.cardVault||null;
     }
     const text=JSON.stringify(out);
@@ -2316,7 +2450,8 @@
         try{
           if(!c.iv||!c.ct) continue;
           const rec={ id:(cards.some(x=>x.id===c.id)?("c_"+Date.now()+"_"+Math.random().toString(36).slice(2,7)):c.id)||("c_"+Date.now()),
-            name:c.name||"Card", network:c.network||"other", iv:c.iv, ct:c.ct,
+            name:c.name||"Card", network:c.network||"other",
+            last4:(typeof c.last4==="string"&&/^(\d{4})?$/.test(c.last4))?c.last4:undefined, iv:c.iv, ct:c.ct,
             createdAt:c.createdAt||Date.now(), updatedAt:c.updatedAt||Date.now() };
           await cardPut(rec); const i=cards.findIndex(x=>x.id===rec.id); if(i>=0)cards[i]=rec; else cards.push(rec); cadded++;
         }catch(e){}
