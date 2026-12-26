@@ -572,6 +572,120 @@
     .expbanner{margin-left:26px;margin-right:26px}
   }
 
+  /* ============================================================
+     High-craft UI pass (2026-12-26, visual layer only)
+     Shylesh's design library: everyday motion <300ms, ease-in-out
+     moves, exits shorter than entrances, no bounce on everyday UI,
+     50ms stagger, 8/16/24 spacing, 48px targets, origin-aware
+     sheets/popovers from scale .95, search expand, tab pill glide,
+     toggle squash, checkmark pulse. No JS/logic/data changes.
+     ============================================================ */
+  :root{--ease:cubic-bezier(.4,0,.2,1);--spring:cubic-bezier(.34,1.25,.5,1)}
+  body{transition:background-color .28s var(--ease),color .28s var(--ease)}
+  .topbar{padding-left:16px;padding-right:16px;gap:8px}
+  .icon-btn{width:48px;height:48px;border-radius:16px;transition:transform .18s var(--ease),background .2s var(--ease),box-shadow .2s var(--ease)}
+  .icon-btn:active{transform:scale(.92)}
+  .icon-btn svg{transition:transform .28s var(--ease)}
+  #btnTheme:active svg{transform:rotate(60deg) scale(1.08)}
+  #btnSettings:active svg{transform:rotate(50deg)}
+  .expbanner{margin:16px 16px 0;animation-duration:.28s}
+  /* Search expand: field lifts, icon unrolls/slides aside on focus */
+  .searchwrap{padding:16px 16px 0;animation-duration:.28s}
+  .search{padding:8px 16px;min-height:56px;transition:border-color .2s var(--ease),box-shadow .24s var(--ease),transform .24s var(--ease)}
+  .search svg{transition:color .2s var(--ease),transform .24s var(--ease)}
+  .search:focus-within{transform:translateY(-1px) scale(1.01)}
+  .search:focus-within svg{transform:translateX(-2px) scale(1.15) rotate(-8deg)}
+  .search input{min-height:40px}
+  /* Grid: 16px spacing scale, 50ms stagger capped, <300ms entry */
+  .grid{padding:16px 16px calc(112px + var(--safe-b));gap:16px}
+  @media(min-width:560px){.grid{gap:16px}}
+  .card{animation-duration:.28s;transition:transform .2s var(--ease),box-shadow .24s var(--ease),border-color .2s var(--ease)}
+  .grid .card:nth-child(1){animation-delay:0s}.grid .card:nth-child(2){animation-delay:.05s}
+  .grid .card:nth-child(3){animation-delay:.1s}.grid .card:nth-child(4){animation-delay:.15s}
+  .grid .card:nth-child(5){animation-delay:.2s}.grid .card:nth-child(n+6){animation-delay:.25s}
+  .card:active{transform:scale(.97)}
+  .card .body{padding:16px}
+  .empty{animation-duration:.28s}
+  /* FAB: floating pill, press squash, no bounce */
+  .fab{min-height:56px;padding:16px 24px;animation:fabin .3s var(--ease) both;transition:transform .18s var(--ease),box-shadow .24s var(--ease)}
+  .fab:active{transform:translateX(-50%) scale(.95)}
+  .fab svg{transition:transform .24s var(--ease)}
+  /* Sheets/modals: origin-aware (grow from bottom / centre), scale .95, <300ms, no jiggle */
+  .overlay{animation-duration:.2s}
+  .sheet{animation:sheetup2 .28s var(--ease) both;transform-origin:50% 100%}
+  @keyframes sheetup2{from{transform:translateY(40px) scale(.98);opacity:.4}to{transform:translateY(0) scale(1);opacity:1}}
+  @media(min-width:560px){.sheet{transform-origin:50% 50%;animation:sheetpop .24s var(--ease) both}
+    @keyframes sheetpop{from{transform:scale(.95);opacity:0}to{transform:scale(1);opacity:1}}}
+  .sheet-body{padding:24px 16px 16px}
+  .sheet-body>*{animation-duration:.24s}
+  .sheet-body>*:nth-child(2){animation-delay:.05s}.sheet-body>*:nth-child(3){animation-delay:.1s}
+  .sheet-body>*:nth-child(4){animation-delay:.15s}.sheet-body>*:nth-child(n+5){animation-delay:.2s}
+  .field{margin-bottom:24px}
+  .field label{margin-bottom:8px}
+  .field input[type=text],.field input[type=date],.field textarea,.field select{padding:16px;min-height:56px}
+  .typegrid{gap:8px}.capturerow{gap:8px}
+  .typeopt,.capbtn{min-height:56px;transition:transform .18s var(--ease),border-color .2s var(--ease),background .2s var(--ease),box-shadow .2s var(--ease)}
+  .typeopt:active,.capbtn:active{transform:scale(.97)}
+  .capbtn svg{transition:transform .24s var(--ease)}
+  .pages{gap:8px}.pagethumb{animation-duration:.24s}
+  .pagethumb .rm{width:28px;height:28px;transition:transform .16s var(--ease),background .18s var(--ease)}
+  /* Buttons: 48px+ targets, squash press, ease-in-out */
+  .btn{min-height:56px;padding:16px;transition:transform .18s var(--ease),box-shadow .24s var(--ease),opacity .18s var(--ease)}
+  .btn:active{transform:scale(.98)}
+  .btnrow{gap:8px}
+  .listrow{min-height:64px;padding:16px 8px;gap:16px}
+  /* Toggle squash: knob stretches while sliding, lands round */
+  .switch{width:56px;height:32px;transition:background .24s var(--ease)}
+  .switch::after{top:3px;left:3px;width:26px;height:26px;transition:left .26s var(--ease),width .2s var(--ease)}
+  .switch:active::after{width:34px}
+  .switch.on::after{left:27px}
+  .switch.on:active::after{left:19px}
+  /* Viewer/cropper/lock: quicker, no bounce; dots pill-glide */
+  #viewer,#cropper,#lock{animation-duration:.22s}
+  #viewer .vbtn{width:48px;height:48px;transition:transform .18s var(--ease),background .18s var(--ease)}
+  .vnav button{transition:transform .18s var(--ease),background .18s var(--ease),opacity .18s var(--ease)}
+  .vnav .dots .d{transition:width .26s var(--ease),background .2s var(--ease)}
+  .crop-ctrl .chip{min-height:48px;padding:12px 16px;transition:transform .18s var(--ease),background .18s var(--ease),color .18s var(--ease)}
+  .crop-ctrl .rotate{width:48px;height:48px;transition:transform .24s var(--ease),background .18s var(--ease)}
+  .pindots .pd{transition:transform .22s var(--ease),background .18s var(--ease),border-color .18s var(--ease),box-shadow .2s var(--ease)}
+  .keypad button{transition:transform .16s var(--ease),background .16s var(--ease),color .16s var(--ease),box-shadow .18s var(--ease)}
+  /* Toast: origin bottom-centre, scale .95 in, shorter out feel */
+  .toast{transform:translateX(-50%) translateY(12px) scale(.95);transform-origin:50% 100%;
+    transition:opacity .2s var(--ease),transform .26s var(--ease)}
+  .toast.show{transform:translateX(-50%) translateY(0) scale(1)}
+  /* Segmented control: tab pill glide (stretch-then-settle on select) */
+  .segrow{gap:8px;margin:0 0 24px}
+  .seg{min-height:64px;padding:16px 8px;transition:transform .18s var(--ease),border-color .2s var(--ease),background .2s var(--ease),box-shadow .2s var(--ease),color .2s var(--ease)}
+  .seg.on{animation:pillglide .28s var(--ease)}
+  @keyframes pillglide{0%{transform:scaleX(.94)}55%{transform:scaleX(1.03)}100%{transform:scaleX(1)}}
+  .seg:active{transform:scale(.97)}
+  .typeopt.sel{animation:pillglide .28s var(--ease)}
+  /* Checkmark + pulse on add-success (existing fly/check kept) */
+  .add-check{animation:checkpulse .5s var(--ease) both}
+  @keyframes checkpulse{0%{transform:scale(.6);opacity:0}55%{transform:scale(1.12);opacity:1}100%{transform:scale(1);opacity:1}}
+  /* Cards section spacing + stagger + targets */
+  #cardsSection{padding:0 16px calc(128px + var(--safe-b))}
+  .cards-head{margin:24px 0 16px}
+  .addcard{min-height:48px;padding:12px 16px;transition:transform .18s var(--ease),box-shadow .2s var(--ease),border-color .2s var(--ease)}
+  .addcard svg{transition:transform .24s var(--ease)}
+  .cardlist{gap:16px}
+  .cardrow{padding:16px;min-height:88px;gap:16px;animation-duration:.28s;transition:transform .2s var(--ease),box-shadow .24s var(--ease)}
+  .cardlist .cardrow:nth-child(1){animation-delay:0s}.cardlist .cardrow:nth-child(2){animation-delay:.05s}
+  .cardlist .cardrow:nth-child(3){animation-delay:.1s}.cardlist .cardrow:nth-child(n+4){animation-delay:.15s}
+  .cardrow:active{transform:scale(.98)}
+  /* Card reveal: keep approved flip + reverse close; only tighten fades */
+  .cardreveal{animation-duration:.22s}
+  .revealpad{animation-duration:.28s}
+  .revealactions{animation-duration:.28s}
+  .cp{width:32px;height:32px;transition:transform .16s var(--ease),background .18s var(--ease)}
+  .linkbtn{min-height:48px;padding:12px 16px}
+  @media(max-width:380px){.grid{gap:16px;padding-left:16px;padding-right:16px}
+    .searchwrap,#cardsSection{padding-left:16px;padding-right:16px}
+    .expbanner{margin-left:16px;margin-right:16px}}
+  @media(min-width:900px){.topbar{padding-left:24px;padding-right:24px}
+    .grid,.searchwrap,#cardsSection{padding-left:24px;padding-right:24px}
+    .expbanner{margin-left:24px;margin-right:24px}}
+
   /* ---------- Reduced motion ---------- */
   @media(prefers-reduced-motion:reduce){
     *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;
