@@ -678,6 +678,13 @@
   .revealpad{animation-duration:.28s}
   .revealactions{animation-duration:.28s}
   .cp{width:32px;height:32px;transition:transform .16s var(--ease),background .18s var(--ease)}
+  /* Opened card: expiry / CVV / name share one label line and one value
+     baseline. Every value row is the copy-button height (32px), so the
+     CVV block no longer sits higher than expiry. */
+  .face .frow{gap:24px;align-items:flex-end}
+  .face .frow>div{display:flex;flex-direction:column;justify-content:flex-end}
+  .face .frow .lab{line-height:1;margin-bottom:8px}
+  .face .frow .val{min-height:32px;line-height:1.2}
   .linkbtn{min-height:48px;padding:12px 16px}
   @media(max-width:380px){.grid{gap:16px;padding-left:16px;padding-right:16px}
     .searchwrap,#cardsSection{padding-left:16px;padding-right:16px}

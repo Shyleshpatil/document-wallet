@@ -1,5 +1,5 @@
 /* My Document Wallet - offline service worker */
-const CACHE = "wallet-v13";
+const CACHE = "wallet-v14";
 const ASSETS = [
   "./",
   "./index.html",
