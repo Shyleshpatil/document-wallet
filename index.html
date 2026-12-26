@@ -686,6 +686,21 @@
     .grid,.searchwrap,#cardsSection{padding-left:24px;padding-right:24px}
     .expbanner{margin-left:24px;margin-right:24px}}
 
+  /* ---------- Dark-mode wipe (2026-12-26) ----------
+     New theme spreads from the toggle like ink: circular reveal
+     via the View Transitions API, driven by --wipe-x/y/r set in JS.
+     Fallback (no API / reduced motion) is the instant swap. */
+  ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+  ::view-transition-old(root){z-index:1}
+  ::view-transition-new(root){z-index:2}
+  html.theme-wipe::view-transition-new(root){animation:themewipe .45s cubic-bezier(.4,0,.2,1) both}
+  @keyframes themewipe{
+    from{clip-path:circle(0px at var(--wipe-x,50%) var(--wipe-y,50%))}
+    to{clip-path:circle(var(--wipe-r,150vmax) at var(--wipe-x,50%) var(--wipe-y,50%))}
+  }
+  /* Freeze element transitions while wiping so the reveal stays crisp */
+  html.theme-wipe *,html.theme-wipe *::before,html.theme-wipe *::after{transition:none !important}
+
   /* ---------- Reduced motion ---------- */
   @media(prefers-reduced-motion:reduce){
     *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;
@@ -2362,7 +2377,33 @@
 
   /* ============ Theme ============ */
   function applyTheme(){ document.documentElement.setAttribute("data-theme",settings.theme); }
-  function toggleTheme(){ settings.theme=settings.theme==="dark"?"light":"dark"; saveSettings(); applyTheme(); }
+  /* Dark-mode wipe (animation only): the theme swap itself is unchanged;
+     this just reveals it as a circle spreading from the toggle tap. */
+  let themeWipeSeq=0;
+  function toggleTheme(e){
+    let swapped=false;
+    const swap=()=>{ if(swapped) return; swapped=true;
+      settings.theme=settings.theme==="dark"?"light":"dark"; saveSettings(); applyTheme(); };
+    const reduce=window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if(!document.startViewTransition || reduce){ swap(); return; }
+    let x=window.innerWidth/2, y=window.innerHeight/2;
+    if(e && (e.clientX||e.clientY)){ x=e.clientX; y=e.clientY; }
+    else if(e && e.currentTarget && e.currentTarget.getBoundingClientRect){
+      const r=e.currentTarget.getBoundingClientRect(); x=r.left+r.width/2; y=r.top+r.height/2;
+    }
+    const root=document.documentElement;
+    const radius=Math.hypot(Math.max(x,window.innerWidth-x),Math.max(y,window.innerHeight-y));
+    root.style.setProperty("--wipe-x",x+"px");
+    root.style.setProperty("--wipe-y",y+"px");
+    root.style.setProperty("--wipe-r",radius+"px");
+    const seq=++themeWipeSeq;
+    root.classList.add("theme-wipe");
+    const done=()=>{ if(seq===themeWipeSeq) root.classList.remove("theme-wipe"); };
+    try{
+      const vt=document.startViewTransition(swap);
+      if(vt && vt.finished) vt.finished.then(done,done); else done();
+    }catch(err){ done(); swap(); }
+  }
 
   /* ============ Wire up ============ */
   $("#btnTheme").addEventListener("click",toggleTheme);
